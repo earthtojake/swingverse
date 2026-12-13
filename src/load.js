@@ -44,7 +44,7 @@ export async function load(progress=()=>{},low=false,targets={}){
       })
     }
   }))
-  const [asset,sky,...others]=await Promise.all([loader.parseAsync(descriptor,''),...maps])
+  const [asset,sky,...others]=await Promise.all([descriptor && loader.parseAsync(descriptor,''),...maps])
   const art=Object.fromEntries(others.map(map=>[map.name,map]))
   progress(1)
   return {asset,sky,art}

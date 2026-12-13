@@ -1,16 +1,14 @@
-# 2.5D
+# 2.5D · Tehran
 
-**[Play it in your browser: 25d.earthtojake.com](https://25d.earthtojake.com/)**
+Start on Milad Tower at sunset. Face north toward Tochal, drop into Valiasr Street or race a 16-checkpoint loop through Tajrish, Tabiat Bridge, the Grand Bazaar and Azadi Square. The map compresses distances and adjusts the relative positions of landmarks to suit swinging.
 
-An open-world, third-person web-swinging game in a painterly Brooklyn at dusk. Swing between towers, dive down avenues, climb walls, ride the trains, ferries and aerial tram, and race a 16-checkpoint challenge. The whole city is built in code and painted by custom shaders in Three.js.
-
-[![2.5D: leaping off a Brooklyn rooftop at sunset](docs/screenshot.jpg)](https://25d.earthtojake.com/)
-
-[![Swinging through the city](docs/preview.webp)](https://25d.earthtojake.com/)
-
-[Watch the 30-second trailer](https://x.com/earthtojake/status/2131870709098107222)
+![Azadi Square in Tehran](docs/tehran/azadi.png)
 
 The look is inspired by the Spider-Verse films. This project is not affiliated with Sony Pictures or Marvel.
+
+## Play the packaged build
+
+If the download includes `out/build`, run `npm run preview` with Node 24 and open <http://127.0.0.1:4173/>. The game loads scene data through the local server. Opening the HTML file directly will skip that step and fail.
 
 ## Controls
 
@@ -32,7 +30,7 @@ Keyboard shortcuts:
 | Key | Action |
 | --- | --- |
 | V | Back to the top of the tower |
-| R | Rooftop studio |
+| R | Valiasr rooftop |
 | T | Start or end the challenge (R retries) |
 | B | Painted / base rendering, same view |
 | N | Sunset / dusk |
@@ -44,8 +42,8 @@ In the pause menu, use the D-pad to move, A to select and B to resume. The chall
 
 ## How it works
 
-- **Three.js 0.180** with hand-written GLSL. Every building, street, bridge, train and passer-by is generated at load time ([`src/world/`](src/world)). The [material](src/render/light.js) layers [surface patterns](src/render/swatches.js), [brush marks](src/render/paper.js), light and shadows in [`wash.frag`](src/render/wash.frag). The [final pass](src/render/finish.frag) adds ink, color separation and depth effects. Press **B** to compare with plain shading.
-- **Player**: a rigged human model with a retargeted walk, re-dressed in code ([`src/player/`](src/player)). Swinging, climbing, parkour and swimming live in [`src/game/`](src/game).
+- **Three.js 0.180** with hand-written GLSL. Every building, street, bridge and train is generated at load time ([`src/world/`](src/world)). The [material](src/render/light.js) layers [surface patterns](src/render/swatches.js), [brush marks](src/render/paper.js), light and shadows in [`wash.frag`](src/render/wash.frag). The [final pass](src/render/finish.frag) adds ink, color separation and depth effects. Press **B** to compare with plain shading.
+- **Player**: a rigged human model with a retargeted walk, re-dressed in code ([`src/player/`](src/player)). Swinging, climbing, parkour and rooftop traversal live in [`src/game/`](src/game).
 - **Audio**: the score and city sounds are synthesized offline in plain JavaScript ([`scripts/sound/`](scripts/sound)) and encoded to MP3 with FFmpeg. No samples.
 - **Vite** builds the client. The paintings ([`art/`](art)) and the character are packed into one binary scene file.
 - **Cloudflare Worker** ([`worker/`](worker)) serves the build. Scene blocks are sent only to same-origin POSTs and encrypted per request with ephemeral ECDH and AES-GCM ([`src/delivery.js`](src/delivery.js)). It also accepts optional, anonymous play counts (see [Play counts](#play-counts)).
@@ -58,7 +56,11 @@ You need Node 24, npm, FFmpeg with `libmp3lame`, and a browser with hardware-acc
 npm ci
 ```
 
-### 1. Get the character model
+### 1. Choose the character
+
+Skip to step 2 for the built-in articulated runner. The packer automatically uses the original character and animation pipeline when it finds `out/scans/Carla.glb`.
+
+#### Optional original rig
 
 The character model is not included in this repository. It is built from two free models by [Renderpeople](https://renderpeople.com/free-3d-people/), used under their [terms](https://renderpeople.com/general-terms-and-conditions/). Download the FBX archives `rp_carla_rigged_001_FBX.zip` and `rp_nathan_animated_003_walking_FBX.zip` into one directory. The [rig script](scripts/rig.py) transfers the walk onto the rigged model and writes `out/scans/Carla.glb`, which the game uses:
 
@@ -95,13 +97,15 @@ export function addProp(ctx, source) {
 }
 ```
 
-The batch copies positions, normals and UVs and adds vertex color, surface kind, glow and occlusion. Use one batch per `map`, as in the [studio](src/world/studio.js). Set `dynamic: true` on moving batches and register collisions with `ctx.solid` or `ctx.box`.
+The batch copies positions, normals and UVs and adds vertex color, surface kind, glow and occlusion. Use one batch per `map`, as in the [Tehran sign atlas](src/world/tehran.js). Set `dynamic: true` on moving batches and register collisions with `ctx.solid` or `ctx.box`.
 
 ## Test
 
 ```sh
 npm test               # play-count unit tests, then browser checks on a test build
 npm run test:footing   # movement and climbing against the real city geometry
+node --test test/tehran.test.mjs  # checkpoint order, slope and Metro spacing
+node scripts/replay.mjs tehran @docs/tehran/views.json --size 960x540
 ```
 
 `npm test` runs the [play-count tests](test/activity.test.mjs) on Node's SQLite, builds `out/test` and drives it in headless Chromium through a temporary local Worker ([`test/browser.mjs`](test/browser.mjs)): delivery, keyboard, mouse, simulated touch in both orientations, the challenge, audio and the visual toggles. Screenshots go to `out/shots/`. Playwright's Chromium is used if installed (`npx playwright install chromium`); otherwise set `CHROME` to a Chromium executable. Software WebGL works but is slow, so allow several minutes.

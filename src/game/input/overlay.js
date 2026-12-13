@@ -78,7 +78,7 @@ function markup() {
           ${config('toggleNight','Sunset','sun','N')}
           ${config('togglePaint','Painted','paint','B')}
           ${config('fullscreen','Fullscreen','full','F')}
-          ${config('reset','To Studio','reset','R')}
+          ${config('reset','Valiasr','reset','R')}
           ${config('summit','To Summit','summit','V')}
           ${config('toggleChallenge','Challenge','flag','T')}
           ${config('toggleStats','Play stats','stats')}
@@ -186,7 +186,7 @@ export function overlay(on, state, invoke) {
     option('togglePaint',paint,paint?'Painted':'Base',paint?'paint':'base')
     option('toggleChallenge',challenge,challenge?'End run':'Challenge','flag')
     if(!stats.hidden)option('toggleStats',state.stats,state.stats?'Stats on':'Stats off','stats')
-    resetLabel.textContent = challenge?'Retry':'To Studio'
+    resetLabel.textContent = challenge?'Retry':'Valiasr'
     if (fade && (state.boundary || state.paused || state.hide)) {
       clearTimeout(fade)
       fade = null

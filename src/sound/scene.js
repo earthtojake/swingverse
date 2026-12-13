@@ -1,9 +1,8 @@
 // Cue sheet shared by the in-game listener and the offline audio recorder.
 import { clips, river, rose, rosePitch } from './clips.js'
-import { services, pitch, railY, trains, halt, period } from '../world/rail/route.js'
-import { sailings } from '../world/river/lines.js'
-import { rests as perches } from '../world/loft/flight.js'
+import {level,metroZ} from '../world/layout.js'
 
+const perches=[[0,0,10],[320,11.35,-158],[-400,25.8,160]]
 export const song = 96
 export const guard = .1
 export const starts = { music: guard }
@@ -52,7 +51,6 @@ const street = [
   ['horn',   7.5,  41.3,-111,183, 31,.16,  .91],
   ['toot',  23.1,  64.6, 135,109, 36,.16, 1.03],
   ['siren', 19.2,  67.6, -91, 37,105,.135,1,      0,-13],
-  ['ferry', 39.7,  53.1,  74,-172,150,.122,1,    -3,  0],
   ['chirp', 17.7,  29.3,  31, -6, 19,.122,1,      0,  0, -.8],
   ['leaves', 2.4,  11.2,  22,  5, 16,.105,1,      3,  2,-2.4],
   ['leaves', 6.7,  13.3,  -8,-14, 16,.091,.92,    2,  3,  .2],
@@ -68,103 +66,16 @@ const flights = [
   [32.6,-1.5,4.9,10.8,-3.24,-1.48,6.18],
 ]
 
-// The moving platform clock includes both station approaches. Inside
-// the original district the same services run on the same grid.
-function rail(t,x,y,z,place,borough) {
-  if (Math.abs(z+42)>202 || y>197) return 0
+function rail(t,x,y,z,place){
   let rumble=0
-  for (const [i,train] of trains(t,borough).entries()) {
-    const {line,dwell,w,vx,direction:dir,z:sz}=train
-    const service=services[line]
-    const center=train.x+Math.min(w/2,Math.max(-w/2,x-train.x))
-    const away=Math.hypot(z-sz,y+1.4-railY)
-    const d=Math.hypot(x-center,away)
-    if (d>=191) continue
-    const id='car'+i+'.'
-    const fade=clamp((191-d)/99)
-    const pace=clamp(Math.abs(vx/service.vx))
-    const rolling=Math.sqrt(pace)
-    rumble=Math.max(rumble,fade*near(d,22)*rolling)
-    for (const end of [-1,1]) {
-      const sx=center+dir*end*14
-      const doppler=.0036*vx*(sx-x)/Math.hypot(sx-x,away,10)
-      const rate=(.64+.34*rolling)*(1+.013*end)-doppler
-      const time=t*(1+.013*end)*.98+i*1.6
-      place(id+end,'railBody',time+end*1.97,sx,-4,sz,23,.443*fade*(.081+.919*rolling),rate,true)
-      place(id+'m'+end,'railMetal',time+end*2.76,sx,railY,sz,13,.353*fade*pace,rate,true)
-    }
-    // The light whine under the starting roofs, then a lower, longer
-    // brake note and a short hydraulic exhalation at the platform.
-    const curve=cycle(t-service.t-8.3,period)
-    if (curve<clips.squeal && Math.abs(train.x)<110)
-      place(id+'curve','squeal',curve,train.x+dir*(w/2-34),-5,sz,19,.174*fade)
-    if (pace<1) {
-      const arrival=dwell-d/343
-      const brake=(arrival+3.24)*.838
-      if (brake>=0 && brake<clips.squeal)
-        place(id+'brake','squeal',brake,center,-5,sz,14,.16*fade,.838)
-      place(id+'idle','hvac',t*.87+i,center,-3.6,sz,13,.13*fade*(1-pace),.87,true)
-      function oneShot(clip,start,volume,rate) {
-        const age=(arrival-start)*rate
-        if (age>=0 && age<clips[clip])
-          place(id+start,clip,age,center,-3.8,sz,13,volume*fade,rate)
-      }
-      oneShot('release',.62,.15,.73)
-      oneShot('pencil',14.46,.129,.94)
-      oneShot('pencil',14.91,.118,.79)
-      oneShot('spool',15.6,.119,.65)
-      oneShot('steel3',16.89,.116,.81)
-      const start=(arrival-halt+.37)*.55
-      if (start>=0 && start<clips.spool)
-        place(id+'start','spool',start,center,-4.7,sz,9,.105*fade,.55)
-    }
-    // A receding wheelset still sounds a moment after it passes the
-    // joint. Measure travel since crossing, with one joint per 36m.
-    if (pace<.25 || d>94) continue
-    for (let k=0;k<service.cars.length*2;k++) {
-      const axle=train.x+dir*(w/2-Math.floor(k/2)*pitch-(k%2?15.55:3.05))
-      const travel=cycle(axle*dir,36)
-      const seam=axle-dir*travel
-      const distance=Math.hypot(x-seam,away)
-      if (distance>=87) continue
-      const rate=(.68+.32*pace)*(.96+.075*Math.sin(k*7.2+seam))
-      const age=(travel/Math.abs(vx)-distance/343)*rate
-      const name=k%2?'railClack2':'railClack'
-      if (age<0 || age>=clips[name]) continue
-      const level=.32*clamp((87-distance)/29)*clamp((pace-.25)*1.5)
-      place(id+'joint'+k,name,age,seam,railY,sz,13,level,rate)
-    }
+  for(let i=0;i<5;i++){
+    const sz=metroZ(t,i)
+    const fade=clamp((155-Math.hypot(x+242.7,y+18,z-sz))/105)
+    if(!fade)continue
+    place('metro'+i,'railBody',t+i*1.6,-242.7,-18,sz,23,.32*fade,1,true)
+    rumble=Math.max(rumble,fade)
   }
   return rumble
-}
-
-function waterfront(ships,t,x,y,z,immersion,pan,place) {
-  const edge=Math.max(0,z+135,-662-z)
-  if (edge>294) return
-  const height=y+23.6
-  const distance=Math.hypot(edge,height)
-  if (distance<126) {
-    const surf=near(distance,24)*clamp((126-distance)/55)
-    pan('lapL','shore',t,.191*surf,-.67,1,true)
-    pan('lapR','shore',t*1.083+4.76,.188*surf,.69,1.083,true)
-    pan('depth','under',t,(.067+.28*clamp(immersion-.18))*clamp(1-Math.abs(height)/2.7),0,1,true)
-  }
-  for (const {id,index,x:sx,z:sz,vx,halfLength,ferry} of sailings(t,ships)) {
-    const stern=sx-Math.sign(vx)*halfLength*.72
-    const d=Math.hypot(x-stern,z-sz,height)
-    if (d<142) {
-      const activity=clamp((142-d)/65)
-      const rate=(ferry?.99:.79)+index*.054+vx*(x-stern)/Math.max(3,d)/343
-      place('prop'+id,'propeller',t+.716*id,stern,-21.4,sz,23,.259*activity,rate,true)
-      place('wake'+id,'shore',t+id,stern,-22.2,sz,11,.216*activity,1.16,true)
-    }
-    if (ferry && d<351) {
-      const rate=1-index*.108
-      const age=cycle(t-39.7-id*23.7-d/343,77.8+7.4*index)*rate
-      if (age<clips.ferry)
-        place('horn'+id,'ferry',age,sx,-14,sz,109,.214*clamp((351-d)/93),rate)
-    }
-  }
 }
 
 // "After Hours" — same changes and 80 bpm pickup as the two choruses
@@ -230,7 +141,6 @@ export function createScene() {
   let flutter = -Infinity
   let sleeve = 0, travel = 0
   let entry = -Infinity, lastStroke = -Infinity
-  const ships=[]
   const disturbed = new Map()
   return function cue({ t,scoreTime,x,y=0,z,yaw=0,foot=0,speed=0,wind=.5,
     mode='ground',age=0,impact=0,vy=0,hand=0,tension=0,mark=0,borough=false,
@@ -258,14 +168,10 @@ export function createScene() {
       disturbed.clear()
       entry = flutter = lastStroke = -Infinity
     }
-    const streetX = x+41-cycle(x+70,82)
-    const streetZ = 35+74*Math.round((z-35)/74)
-    const edge = Math.min(Math.abs(streetX-x),Math.abs(streetZ-z))
-    const air = .73 + .43*near(edge,16)
-    const high = clamp((y-33)/274)
-    const offshore=crossing?clamp(Math.min(-135-z,z+662)/93):0
-    const bridge=near((x+z+252)*.707,21)
-    const city = air*near(19+y,36)*(1-offshore*(.87-.67*bridge))
+    const edge=Math.min(Math.abs(x-80*Math.round(x/80)),Math.abs(z-80*Math.round(z/80)))
+    const air=.73+.43*near(edge,16)
+    const high=clamp((y-33)/274)
+    const city=air*near(y-level(z),36)
     pan('sideA','cityA',t,.177*city,-.71+.15*sin,1,true)
     pan('sideB','cityB',t,.159*city,.68+.15*sin,1,true)
     // On the towers, a second gust moves across the opposite ear as
@@ -286,7 +192,6 @@ export function createScene() {
       if (fade>0) place('traffic'+i,name,age,sx+vx*dt,-18,sz+vz*dt,29,.22*fade,rate)
     }
     for (const [i,[name,start,period,sx,sz,radius,level,rate,vx=0,vz=0,sy=-18]] of street.entries()) {
-      if (crossing && name==='ferry') continue
       const age = cycle(t-start,period)
       if (age*rate>=clips[name]) continue
       place('alley'+i,name,age*rate,sx+vx*age,sy,sz+vz*age,radius,level,rate)
@@ -315,8 +220,7 @@ export function createScene() {
         place('perch'+i,'wings',elapsed*rate,sx,sy+elapsed*2,sz,4,.183,rate)
     }
 
-    const rumble = rail(t,x,y,z,place,borough)
-    if (crossing) waterfront(ships,t,x,y,z,immersion,pan,place)
+    const rumble = rail(t,x,y,z,place)
 
     // Small variations follow actual animation contacts. Keep a footfall
     // at the point of contact while the listener moves away from it.

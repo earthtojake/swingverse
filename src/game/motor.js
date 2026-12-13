@@ -1,3 +1,4 @@
+import {valiasr} from '../world/layout.js'
 import { Vector3, MathUtils } from 'three'
 import { geometry } from './motion/geometry.js'
 import { body } from './motion/body.js'
@@ -10,7 +11,7 @@ import { winds } from './motion/wind.js'
 
 const G = 23.5
 const { clamp } = MathUtils
-const home = new Vector3(-1.5,0,13.5)
+const home = new Vector3(...valiasr)
 const flat = v => Math.hypot(v.x,v.z)
 const onFoot = state => state === 'ground' || state === 'land'
 const pace = input => input.walk ? 2.55 : input.run ? 17.4 : 7.6

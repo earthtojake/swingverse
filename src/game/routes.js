@@ -1,27 +1,20 @@
+import {valiasr} from '../world/layout.js'
 import { MathUtils, Vector3 } from 'three'
 import { wings } from './routes/wings.js'
 import { clock } from './routes/clock.js'
 
-const legs = ['Waterfront','Uptown','The Spires','Homeward']
+const legs = ['Valiasr','Tajrish','Tabiat','Azadi']
 const course = [
-  // Across the tracks, then bank right past the cranes.
-  [  0,  5,-19,12], [  7,  8,-39,16],
-  [ 16, 13,-60,21], [ 46, 15,-72,25],
-  // A long climb between the towers.
-  [ 53, 20, -9,24], [ 53, 30, 63,22],
-  [ 53, 43,154,22], [ 53, 58,248,24],
-  // Round the high spire, then chase the light towards the river.
-  [ 53, 76,331,26], [135, 98,329,27],
-  [135,104,248,24], [135,101,165,22],
-  // Follow the elevated line back to the studio.
-  [135, 94, 73,23], [135, 78,-49,21],
-  [ 55, 53,-42,24], [  0, 24, 10,20]
+  [0,6,-21,12],[0,28,-156,24],[0,47,-355,28],[0,75,-572,32],
+  [0,89,-800,38],[160,85,-720,33],[240,60,-480,33],[320,45,-320,32],
+  [320,16,-160,30],[320,46,80,30],[320,43,320,34],[320,12,480,34],
+  [160,65,400,34],[20,110,294,35],[-400,30,160,40],[0,22,10,22]
 ]
 
-const key = 'rook-loop-v3'
+const key = 'tehran-loop-v1'
 const length = course.length
 const perLeg = length / legs.length
-const start = new Vector3(-1.5,0,13.5)
+const start = new Vector3(...valiasr)
 
 function saved() {
   try {

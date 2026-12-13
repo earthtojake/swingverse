@@ -29,11 +29,11 @@ function split(bytes){
   return {descriptor,bytes:bytes.subarray(end+8)}
 }
 
-async function pack(){
+async function rig(){
   // Only the hands and denim sample the scan's color. Tailoring supplies
   // its own normals. Keep the full-resolution model untouched.
   const doc=await io.read('out/scans/Carla.glb').catch(()=>{
-    throw Error('Missing out/scans/Carla.glb. See "Get the character model" in README.md.')
+    throw Error('Missing out/scans/Carla.glb. See "Choose the character" in README.md.')
   })
   const [material]=doc.getRoot().listMaterials()
   material.setNormalTexture(null)
@@ -46,6 +46,14 @@ async function pack(){
     descriptor.images.length!==1||descriptor.materials[0].normalTexture||
     !descriptor.animations.some(a=>a.name==='Walk')||
     !descriptor.extensionsRequired.includes('EXT_meshopt_compression'))throw Error('Unexpected player rig')
+  return {descriptor,bytes}
+}
+
+async function pack(){
+  const {existsSync}=await import('node:fs')
+  const hasScan=existsSync('out/scans/Carla.glb')
+  if(!hasScan)console.warn('Carla.glb unavailable, packing procedural player')
+  const {descriptor,bytes}=hasScan?await rig():{descriptor:null,bytes:Buffer.alloc(0)}
   const paintings=[],images=[]
   async function add(name,path){
     if(paintings.some(([key])=>key===name))throw Error('Duplicate painting '+name)

@@ -1,4 +1,4 @@
-// Fog follows the light around the compass. Low Brooklyn streets keep their
+// Fog follows the light around the compass. Low Tehran streets keep their
 // blue fill while the upper stories dissolve into the rose sky.
 export const aerial = /* glsl */`
 vec3 air(vec3 rgb, vec3 worldPoint){
@@ -49,6 +49,7 @@ vec3 air(vec3 rgb, vec3 worldPoint){
   float glimmerB=smoothstep(.45,1.31,max(rgb.r,max(rgb.g,rgb.b)));
   float preserveB=.17*clamp(max(rgb.r,max(rgb.g,rgb.b))-1.,0.,1.);
   preserveB+=glimmerB*towerB*(.295+.35*night);
+  hazeB *= 1.-.56*smoothstep(1290.,1680.,-worldPoint.z)*smoothstep(165.,315.,worldPoint.y);
   vec3 washedB = mix(rgb,fogB,hazeB*(1.-preserveB));
   return washedB;
 }

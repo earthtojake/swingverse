@@ -62,7 +62,7 @@ try{
     const {checkFooting}=await import('../test/footing.mjs')
     await checkFooting(page)
     if(errors.length)throw Error(errors.join('\n'))
-    console.log('Camera-relative movement, awning, fire escape, freight rail, curved facade and sawtooth roofs passed')
+    console.log('Camera-relative movement, Milad, Tabiat, Azadi, northern incline, bazaar and Valiasr passed')
   }
   const results=[]
   for(let i=0;i<poses.length;i++){

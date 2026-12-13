@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 // captures never overwrite the build you are playing or deploying.
 const outputs={
   production:'build',
+  public:'public',
   test:'test',
   capture:'capture',
   edge:'edge'
@@ -32,7 +33,7 @@ export default defineConfig(({command,mode})=>{
     envDir:false,
     publicDir:false,
     define:{
-      __SCENE_PARTS__:JSON.stringify(parts),__CAPTURE__:capture,__EDGE__:!capture,
+      __SCENE_PARTS__:JSON.stringify(parts),__CAPTURE__:capture,__EDGE__:!capture&&target!=='public',
       // Origin allowed to report play counts, e.g. https://example.com. Empty disables it.
       __PLAY_ORIGIN__:JSON.stringify(mode==='edge'?process.env.PLAY_ORIGIN||'':'')
     },

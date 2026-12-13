@@ -27,7 +27,7 @@ export function study(ctx,game){
       game.step(move,r)
       if(frame.sound)sound.push(game.listen())
     }
-    game.render(n*beat,frame.hide??true)
+    if(!frame.simulateOnly)game.render(n*beat,frame.hide??true)
     const {mode,anchor,age,hand,impact,tension,wall}=motor.action
     return {t:game.t,position:motor.position.toArray(),v:motor.velocity.toArray(),
       heading:motor.yaw,mode,anchor:anchor?.toArray(),age,hand,impact,tension,wall:wall?.toArray(),

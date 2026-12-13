@@ -1,0 +1,14 @@
+services:
+  tehran:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:9772:80"
+    volumes:
+      - ./out/public:/usr/share/nginx/html:ro
+    healthcheck:
+      test: ["CMD", "busybox", "wget", "-Y", "off", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 5s

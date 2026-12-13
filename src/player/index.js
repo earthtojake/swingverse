@@ -1,3 +1,4 @@
+import {standIn} from './standIn.js'
 import * as T from 'three'
 import { cuttingTable } from './atelier.js'
 import { movement } from './movement.js'
@@ -42,7 +43,8 @@ function assemble(asset, uniforms) {
 }
 
 // Work in local space with the feet on the floor and forward along +Z.
-export function makePlayer(asset, shared = {}) {
+export function makePlayer(asset, shared = {}, ctx) {
+  if(!asset)return standIn(ctx)
   const root = new T.Group()
   root.name = 'Rook'
   root.add(asset.scene)

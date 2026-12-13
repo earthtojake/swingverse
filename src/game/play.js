@@ -1,3 +1,4 @@
+import {summit as milad} from '../world/layout.js'
 import {makePlayer} from '../player/index.js'
 import {onSigns} from '../player/signs.js'
 import {createMotor} from './motor.js'
@@ -10,7 +11,7 @@ export const beat=1/60
 
 export function play(ctx,asset){
   const {scene,u,camera}=ctx
-  const actor=makePlayer(asset,u)
+  const actor=makePlayer(asset,u,ctx)
   scene.add(actor.root)
   const motor=createMotor(ctx)
   ctx.actor=actor
@@ -96,10 +97,10 @@ export function play(ctx,asset){
 
   function summit(){
     if(routes.active)routes.toggle()
-    // Look down the inland avenue. Keep Rook aligned with forward input.
-    const yaw=-2.8149
-    reset({position:[94,460,294],heading:Math.PI+yaw,start:t,
-      view:{yaw,pitch:.62,zoom:6.10}})
+    // Face the Alborz. Keep Rook aligned with forward input.
+    const yaw=.11
+    reset({position:milad,heading:Math.PI+yaw,start:t,
+      view:{yaw,pitch:.145,zoom:6.10}})
     state.summit=true
   }
 
