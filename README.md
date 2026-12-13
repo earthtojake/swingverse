@@ -6,6 +6,10 @@ Start on Milad Tower at sunset. Face north toward Tochal, drop into Valiasr Stre
 
 The look is inspired by the Spider-Verse films. This project is not affiliated with Sony Pictures or Marvel.
 
+## Docker Compose
+
+Run `docker compose up -d` from the repository root and visit `http://YOUR_SERVER_IP:9772/`. The public game files are bundled in `deploy/game.tar.gz`. After pulling updates run `./deploy.sh` to recreate the container. To refresh the archive from source, run `./deploy.sh --build` with Node 24, npm and FFmpeg.
+
 ## Play the packaged build
 
 If the download includes `out/build`, run `npm run preview` with Node 24 and open <http://127.0.0.1:4173/>. The game loads scene data through the local server. Opening the HTML file directly will skip that step and fail.

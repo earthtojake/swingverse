@@ -5,7 +5,21 @@ services:
     ports:
       - "0.0.0.0:9772:80"
     volumes:
-      - ./out/public:/usr/share/nginx/html:ro
+      - type: bind
+        source: ./deploy/game.tar.gz
+        target: /opt/game.tar.gz
+        read_only: true
+        bind:
+          create_host_path: false
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        cd /usr/share/nginx/html
+        tar -xzf /opt/game.tar.gz
+        test -s index.html
+        chmod -R a+rX .
+        exec nginx -g 'daemon off;'
     healthcheck:
       test: ["CMD", "busybox", "wget", "-Y", "off", "-q", "--spider", "http://127.0.0.1/"]
       interval: 10s
