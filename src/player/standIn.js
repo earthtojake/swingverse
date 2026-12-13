@@ -1,6 +1,23 @@
 import {Group,Vector3} from 'three'
 import {Batch} from '../world/batch.js'
 
+// An eight-legged badge with a diamond abdomen and a contrasting center.
+function badge(b,z,y,scale,color){
+  const at=(x,h)=>[x*scale,y+h*scale,z]
+  for(const s of [-1,1]){
+    for(const [joint,knee,tip] of [
+      [.029,.082,.126],[.013,.044,.052],[-.008,-.023,-.076],[-.025,-.068,-.132]
+    ]){
+      const a=at(s*.014,joint),c=at(s*(.116-Math.abs(knee)*.52),knee)
+      b.rod(a,c,.011*scale,color,6,.007*scale)
+      b.rod(c,at(s*(Math.abs(knee)>.06?.046:.135),tip),.008*scale,color,6,.001)
+    }
+    b.tri(at(0,.017),at(s*.042,-.031),at(0,-.099),color)
+  }
+  b.sphere(...at(0,.023),.03*scale,.034*scale,.009,color)
+  b.sphere(...at(0,-.034),.013*scale,.019*scale,.01,0xef4830)
+}
+
 // A small articulated runner for checkouts without the separately licensed scan.
 // Use the same pigments, light and shadow maps as the street.
 export function standIn(ctx){
@@ -27,9 +44,9 @@ export function standIn(ctx){
   b.sphere(0,1.54,-.185,.104,.116,.111,ink)
   b.sphere(0,1.43,-.228,.087,.11,.08,0x48324b)
   b.sphere(0,1.5,-.203,.107,.026,.103,red)
-  b.box(0,1.09,-.245,.23,.012,.018,cream)
+  badge(b,-.258,1.189,1,0xfff6df)
+  badge(b,.218,1.23,.76,ink)
   const limbs=[1,-1].map(s=>{
-    b.tri([0,1.13,-.26],[s*.121,1.28,-.26],[0,1.23,-.26],cream)
     b.sphere(.06*s,1.58,.133,.029,.015,.013,ink)
     const arm=joint(root,.224*s,1.33,0),elbow=joint(arm,0,-.311,0)
     const leg=joint(root,.099*s,.887,0),knee=joint(leg,0,-.427,0)

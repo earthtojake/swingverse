@@ -33,6 +33,29 @@ function smoke(ctx,parent,side){
   return plume
 }
 
+// Sweep short hair around the scalp, leaving the temples and high forehead open.
+function hairline(b,glasses){
+  function strand(a,t){
+    const front=Math.max(0,Math.cos(a))
+    const edge=1.98+Math.min(0,Math.cos(a))*(-.36)
+      -Math.min(1,front*2.15)*1.58+front**6*(glasses?.31:.18)
+    const v=t*edge
+    const radius=.132+.004*Math.cos(3*a)
+    return [radius*Math.sin(v)*Math.sin(a),(.17+.004*Math.sin(a))*Math.cos(v),
+      .133*Math.sin(v)*Math.cos(a)]
+  }
+  for(let i=0;i<40;i++){
+    const a=i*Math.PI/20,next=(i+1)*Math.PI/20
+    const color=i%5===1?0x49312b:hair
+    for(let k=0;k<8;k++){
+      const lo=k/8,hi=(k+1)/8
+      b.quad(strand(a,lo),strand(a,hi),strand(next,hi),strand(next,lo),color)
+    }
+    const p=strand(a,1),q=strand(next,1)
+    b.quad(p,q,q.map(v=>v*.9),p.map(v=>v*.9),color)
+  }
+}
+
 function friend(ctx,b,root,s){
   const glasses=s<0, x=s*.252, lift=glasses?0:.095
   const shoulder=1.42+lift
@@ -67,7 +90,7 @@ function friend(ctx,b,root,s){
   b.sphere(0,-.033,.143,.021,.036,.023,skin)
   b.sphere(0,-.079,.138,.049,.011,.009,0x6a3835)
   b.sphere(0,-.063,.138,.066,.015,.012,hair)
-  b.sphere(0,.039,-.055,.128,.139,.108,hair)
+  hairline(b,glasses)
   for(const f of sides){
     b.sphere(f*.118,-.019,0,.023,.04,.021,skin)
     b.sphere(f*.051,.006,.121,.023,.011,.008,white)
@@ -80,7 +103,6 @@ function friend(ctx,b,root,s){
     }
   }
   if(glasses)b.rod([-.012,.016,.149],[.012,.016,.149],.004,black)
-  else for(let j=0;j<9;j++)b.sphere(.025*j-.1,.108+.028*Math.sin(j*.5),.041,.046,.054,.084,hair)
   b.pop()
   b.pop()
 
