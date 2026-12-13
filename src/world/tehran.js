@@ -1,3 +1,4 @@
+import {bridgeFriends} from './friends.js'
 import {advertising} from './ads.js'
 import {street,level,summit,valiasr} from './layout.js'
 import {Batch,rng} from './batch.js'
@@ -197,6 +198,7 @@ export function monuments(ctx){
   azadi(ctx,b)
   flush('Azadi')
   tabiat(ctx,b)
+  bridgeFriends(ctx)
   flush('Tabiat')
   slab(ctx,b,valiasr[0],16,19,23,street,0,stone)
   // Covered bazaar lanes with lanterns and ribbed brick vaults.
