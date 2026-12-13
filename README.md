@@ -1,5 +1,7 @@
 # 2.5D · Tehran
 
+**[Play Tehran in your browser at spider.noui.ir](https://spider.noui.ir/)**
+
 Start on Milad Tower at sunset. Face north toward Tochal, drop into Valiasr Street or race a 16-checkpoint loop through Tajrish, Tabiat Bridge, the Grand Bazaar and Azadi Square. The map compresses distances and adjusts the relative positions of landmarks to suit swinging.
 
 ![Azadi Square in Tehran](docs/tehran/azadi.png)
