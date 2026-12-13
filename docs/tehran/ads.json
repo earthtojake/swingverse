@@ -1,0 +1,8 @@
+[
+  {"reset":true,"steps":0},
+  {"reset":true,"position":[0,3,-14],"view":{"pitch":-0.16,"yaw":0},"steps":0},
+  {"reset":true,"position":[0,0,9],"view":{"pitch":-0.14,"yaw":-0.72},"steps":0},
+  {"reset":true,"position":[0,0,9],"view":{"pitch":-0.14,"yaw":0.74},"steps":0},
+  {"reset":true,"position":[94,460,294],"view":{"yaw":0.11,"pitch":0.145,"zoom":6.1},"steps":0},
+  {"reset":true,"input":{"grip":true,"y":1},"steps":60}
+]

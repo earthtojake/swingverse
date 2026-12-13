@@ -1,3 +1,4 @@
+import {advertising} from './ads.js'
 import {street,level,summit,valiasr} from './layout.js'
 import {Batch,rng} from './batch.js'
 import {CanvasTexture,FrontSide} from 'three'
@@ -40,7 +41,7 @@ export function terrain(ctx){
   for(let i=0;i<4600;i++){
     const x=rand()*5600-2800,z=rand()*4700-1900
     if(Math.abs(x)<1000&&Math.abs(z)<1320)continue
-    const h=14+rand()**3*109
+    const h=20+rand()**3*146
     b.box(x,level(z)+h/2,z,24+rand()*29,h,32,rand()<.5?0xc8a998:0xa38586)
   }
   b.build(ctx,{name:'Alborz • Tochal',shadow:false}).renderOrder=3
@@ -282,8 +283,9 @@ function lettering(ctx){
   return {sign,map,finish:()=>b.build(ctx,{map,shadow:false})}
 }
 
-function facade(ctx,b,detail,sign,x,z,w,d,top,rand){
-  const y=level(z),high=top-y>72
+function facade(ctx,b,detail,sign,x,z,w,d,baseHeight,rand){
+  const y=level(z),high=baseHeight>72
+  const top=y+baseHeight*(high?1.35:1.45)
   const wall=high?glass:{kind:rand()<.3?'brick':'stone',color:[0xb66e50,0xe3c7a6,0xe9d6bc,0xc0ad9d,0xcba277][Math.floor(rand()*5)]}
   slab(ctx,b,x,z,w,d,y-2,top,wall)
   if(high)slab(ctx,b,x,z,w*.74,d*.74,top,top+6,steel)
@@ -298,9 +300,11 @@ function facade(ctx,b,detail,sign,x,z,w,d,top,rand){
     const yaw=k*Math.PI/2,span=k%2?d:w,offset=(k%2?w:d)/2
     const X=x+offset*Math.sin(yaw),Z=z+offset*Math.cos(yaw)
     detail.push(X,0,Z,yaw)
-    for(let floor=top-2.2;floor>y+5;floor-=3.55){
+    // Extra floors have their own lighting seed so neighbouring lots stay put.
+    const extra=rng(71*x+31*z+k)
+    for(let floor=top-2.2,original=y+baseHeight-2.2;floor>y+5;floor-=3.55,original-=3.55){
       const size=high?span-.5:span*.77
-      detail.quad([-size/2,floor-1,.04],[size/2,floor-1,.04],[size/2,floor+1,.04],[-size/2,floor+1,.04],rand()<.08?gold:high?steel:glass)
+      detail.quad([-size/2,floor-1,.04],[size/2,floor-1,.04],[size/2,floor+1,.04],[-size/2,floor+1,.04],(original>y+5?rand():extra())<.08?gold:high?steel:glass)
       if(!high&&k%2===0){
         detail.box(0,floor-1.22,.36,span*.52,.24,1,stone)
         detail.box(0,floor-.5,.82,span*.52,.09,.08,steel)
@@ -330,7 +334,8 @@ const facadePaint=/* glsl */`
   }
 `
 
-export function districts(ctx){
+export async function districts(ctx){
+  const ads=await advertising(ctx)
   const rand=rng(1399),letters=lettering(ctx)
   ctx.letters=letters
   for(let i=-13;i<13;i+=3)for(let j=-17;j<16;j+=3){
@@ -346,7 +351,15 @@ export function districts(ctx){
         const x=X+(a-(n-1)/2)*29,z=Z+(c-(n-1)/2)*29
         const w=tower?35:23+rand()*5,d=tower?38:22+rand()*6
         const h=tower?81+rand()*103:14+rand()**1.6*(Z>440?23:46)
-        facade(ctx,b,detail,letters.sign,x,z,w,d,level(z)+h,rand)
+        facade(ctx,b,detail,letters.sign,x,z,w,d,h,rand)
+        // The two towers framing the start of Valiasr also carry high signs.
+        if(tower&&Math.abs(x)===40&&z===-40){
+          ads.panel(x>0?0:2,x,0,z+d/2,0,30)
+          ads.panel(x>0?1:4,x-Math.sign(x)*w/2,16,z+3,-Math.sign(x)*Math.PI/2,31)
+        }else if(Math.abs(x)<540&&Math.abs(z)<920&&(u+2*v)%3===0&&a===0&&c===n-1){
+          const side=tower&&v%2?-1:1
+          ads.panel(((u+v)%6+6)%6,x,level(z)+8,z+side*d/2,side>0?0:Math.PI,w*.84)
+        }
       }
     }
     if(b.indexCount){
@@ -360,6 +373,7 @@ export function districts(ctx){
       })
     }
   }
+  ads.finish()
 }
 
 export function streetLife(ctx){
