@@ -10,6 +10,7 @@ const pitched = s => s?.slope && (s.tag === 'building' || s.tag === 'skylight') 
 export function body(geo,waterAt=null,leaving=null,pond=null) {
   const to = new Vector3(), from = new Vector3()
   const near = [], occupied = [], swept = []
+  const level = (x,z) => STREET + (geo.elevation?.(x,z) ?? 0)
   let departing = null
 
   function reset() {
@@ -53,7 +54,9 @@ export function body(geo,waterAt=null,leaving=null,pond=null) {
   }
 
   function below(x,y,z,drop=Infinity,r=R) {
-    let best = y >= STREET && y-drop <= STREET && !waterAt?.(x,z) ? ground : null
+    const height = level(x,z)
+    let best = y >= height && y-drop <= height && !waterAt?.(x,z)
+      ? (height === STREET ? ground : {...ground,y:height}) : null
     for (const s of geo.query(x-r,z-r,x+r,z+r,near,y-drop,y)) {
       if (s.player === false) continue
       const h = floorHeight(s,x,z)
@@ -95,7 +98,8 @@ export function body(geo,waterAt=null,leaving=null,pond=null) {
       }
       if (!moved) break
     }
-    if (p.y < STREET && !waterAt?.(p.x,p.z)) p.y = STREET
+    const height = level(p.x,p.z)
+    if (p.y < height && !waterAt?.(p.x,p.z)) p.y = height
     return !moved || clear(p.x,p.y,p.z)
   }
 
@@ -327,10 +331,11 @@ export function body(geo,waterAt=null,leaving=null,pond=null) {
         if (!side || side.speed < speed) side = {s:shape,nx,nz,speed}
       }
     }
-    if (p.y <= STREET && !waterAt?.(p.x,p.z)) {
+    const groundY = level(p.x,p.z)
+    if (p.y <= groundY && !waterAt?.(p.x,p.z)) {
       impact = Math.max(impact,-v.y)
       floor = true
-      p.y = STREET
+      p.y = groundY
       v.y = Math.max(0,v.y)
     }
     const snap = walking || floor
@@ -579,7 +584,7 @@ export function body(geo,waterAt=null,leaving=null,pond=null) {
 
   // Where nothing else holds the body up, it stands on the street, except
   // over water. The street is no solid of the city's: the view keeps above it.
-  const street = (x,z) => waterAt?.(x,z) ? -Infinity : STREET
+  const street = (x,z) => waterAt?.(x,z) ? -Infinity : level(x,z)
 
   return {reset,move,below,clear,stackTop,separate,touchdown,hurdle,dismount,street}
 }

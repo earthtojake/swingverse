@@ -7,6 +7,7 @@
 // placed.
 import { SPACING } from './code.js'
 import { admit, edgesOf } from './place.js'
+import { edges as melbourneEdges } from '../../melbourne/bounds.js'
 import { CLEAR } from './layout.js'
 
 // Each city's edges as its build leaves them on the stage: Sunset City's
@@ -14,6 +15,7 @@ import { CLEAR } from './layout.js'
 // past them east and west and 700 m north and south (island/index.js), so
 // the Worker needs neither city. A test keeps them the same.
 export const stages = {
+  melbourne:{crossing:true,edges:melbourneEdges},
   sunset:{expanded:true,borough:true,crossing:true},
   manhattan:{crossing:true,edges:[['x',-6378,1],['x',15662,-1],['z',-3364,1],['z',3350,-1]]}
 }
