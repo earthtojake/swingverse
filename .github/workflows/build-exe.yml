@@ -1,0 +1,58 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install game dependencies & build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Create Electron wrapper
+        run: |
+          mkdir electron-app
+          xcopy /E /I /Y out\build electron-app\dist
+          cd electron-app
+          npm init -y
+          npm install --save-dev electron electron-packager
+
+      - name: Write Electron main script
+        working-directory: electron-app
+        run: |
+          node -e "
+          const fs = require('fs');
+          fs.writeFileSync('main.js', \`
+            const { app, BrowserWindow } = require('electron');
+            const path = require('path');
+            app.whenReady().then(() => {
+              const win = new BrowserWindow({ width: 1280, height: 720, autoHideMenuBar: true });
+              win.loadFile(path.join(__dirname, 'dist', 'index.html'));
+            });
+            app.on('window-all-closed', () => app.quit());
+          \`);
+          const pkg = JSON.parse(fs.readFileSync('package.json'));
+          pkg.main = 'main.js';
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
+          "
+
+      - name: Package EXE
+        working-directory: electron-app
+        run: npx electron-packager . Swingverse --platform=win32 --arch=x64 --out=release
+
+      - name: Upload EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swingverse-Windows
+          path: electron-app/release/Swingverse-win32-x64
