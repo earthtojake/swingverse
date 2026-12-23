@@ -32,7 +32,7 @@ const texel={0x8229:1,0x822B:2,0x8058:4,0x8C43:4,0x881A:8,0x8814:16,0x8D70:16,0x
 // (2D, cube, 3D, array) and the renderbuffer.
 const binding={0x8892:0x8894,0x8893:0x8895,0x8A11:0x8A28,0x88EB:0x88ED,0x88EC:0x88EF,0x8F36:0x8F36,0x8F37:0x8F37,0x8C8E:0x8C8F,
   0x0DE1:0x8069,0x8513:0x8514,0x806F:0x806A,0x8C1A:0x8C1D,0x8D41:0x8CA7}
-const cube=0x8513,volume=0x806F,renderbuffer=0x8D41
+const cube=0x8513,volume=0x806F,renderbuffer=0x8D41,maxLevel=0x813D
 const counted=new WeakMap()
 
 // gl: a WebGL 2 context. Returns what to call for the totals so far:
@@ -45,10 +45,12 @@ export function held(gl){
   const sum={buffers:0,textures:0,renderbuffers:0,unknown:0}
   // Each object's bytes, and a texture's by level where it was given them
   // one at a time.
-  let sizes=new WeakMap(),levels=new WeakMap(),calls=0
+  let sizes=new WeakMap(),levels=new WeakMap(),bases=new WeakMap(),caps=new WeakMap(),calls=0
   const zero=()=>{
     sizes=new WeakMap()
     levels=new WeakMap()
+    bases=new WeakMap()
+    caps=new WeakMap()
     sum.buffers=sum.textures=sum.renderbuffers=sum.unknown=0
   }
   // The face of a cube is its cube's. A lost context has nothing bound.
@@ -94,10 +96,24 @@ export function held(gl){
     const made=levels.get(texture)??levels.set(texture,new Map()).get(texture),key=target*32+level,bytes=w*h*d*px
     set('textures',texture,(sizes.get(texture)??0)+bytes-(made.get(key)??0))
     made.set(key,bytes)
+    if(level===0)bases.set(texture,{format,w,h,d})
   }
   // With fewer than nine arguments the size is its picture's.
   wrap('texImage2D',(...a)=>a.length<9?unknown():image(a[0],a[1],a[2],a[3],a[4],1))
   wrap('texImage3D',image)
+  wrap('texParameteri',(target,pname,param)=>{
+    if(pname!==maxLevel)return
+    const texture=bound(target)
+    if(texture)caps.set(texture,Math.max(0,param))
+  })
+  wrap('generateMipmap',target=>{
+    const texture=bound(target),base=texture&&bases.get(texture)
+    if(!base)return
+    const {format,w,h,d}=base,limit=Math.min(caps.get(texture)??32,Math.floor(Math.log2(Math.max(1,w,h,target===volume?d:1))))
+    const faces=target===cube?[0x8515,0x8516,0x8517,0x8518,0x8519,0x851A]:[target]
+    for(let l=1;l<=limit;l++)for(const face of faces)
+      image(face,l,format,Math.max(1,w>>l),Math.max(1,h>>l),target===volume?Math.max(1,d>>l):d)
+  })
   for(const name of ['compressedTexImage2D','compressedTexImage3D','copyTexImage2D'])wrap(name,unknown)
   const store=(samples,format,w,h)=>{
     const px=texel[format]
@@ -111,6 +127,9 @@ export function held(gl){
       if(!object||!sizes.has(object))return
       sum[kind]-=sizes.get(object)
       sizes.delete(object)
+      levels.delete(object)
+      bases.delete(object)
+      caps.delete(object)
     })
   gl.canvas?.addEventListener?.('webglcontextlost',zero)
   const read=()=>{

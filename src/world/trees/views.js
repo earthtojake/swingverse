@@ -122,12 +122,18 @@ const shrink = {
 }
 
 // Dots along a side of one picture: fewer on the light setting, and at the
-// share the device's painted sheets go to the card at (render/budget.js).
+// share the device's painted sheets go to the card at (render/budget.js),
+// rounded to a whole multiple of its coarsest mip step so pictures never
+// straddle a mip boundary.
 export const NAME = 'Trees from afar'
-export const tileOf = ctx => Math.round((ctx.low ? 64 : 96)*(ctx.sheets?.share(NAME) ?? 1))
 // The smaller copies of the sheets stop while a picture is still eight dots
 // wide: past that neighbours run into each other.
-export const levels = tile => Math.max(0,Math.floor(Math.log2(tile/8)))
+export const levels = tile => Math.max(0,Math.floor(Math.log2(Math.max(8,tile)/8)))
+export const tileOf = ctx => {
+  const raw = Math.max(8,Math.round((ctx.low ? 64 : 96)*(ctx.sheets?.share(NAME) ?? 1)))
+  const step = 1 << levels(raw)
+  return Math.max(8,Math.round(raw/step)*step)
+}
 
 // ctx: the stage; models: the studies (specimens.js); foliage, bark: their
 // paintings.
@@ -135,7 +141,7 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   const {renderer} = ctx, side = NET*tile
   const spans = models.map(span)
   const sheet = new WebGLRenderTarget(ROWS*side,ROWS*side,{count:2,depthBuffer:false,
-    generateMipmaps:true,minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter})
+    generateMipmaps:false,minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter})
   const [colour,shape] = sheet.textures
   colour.name = NAME+' · colour'
   shape.name = NAME+' · leaves'
@@ -153,53 +159,56 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
     plate.add(page)
     const target = renderer.getRenderTarget(), clear = renderer.autoClear, tone = new Color(), alpha = renderer.getClearAlpha()
     renderer.getClearColor(tone)
-    renderer.autoClear = false
-    renderer.setClearColor(0,0)
     const spent = []
-    renderer.initRenderTarget(sheet)
-    const gl = renderer.getContext()
-    for (const t of sheet.textures) {
-      renderer.state.bindTexture(gl.TEXTURE_2D,renderer.properties.get(t).__webglTexture)
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAX_LEVEL,levels(tile))
-    }
-    renderer.state.unbindTexture()
-    renderer.setRenderTarget(sheet)
-    renderer.clear()
-    // Mipmaps are made once, after the last picture.
-    for (const t of sheet.textures) t.generateMipmaps = false
-    models.forEach((model,s) => {
-      renderer.setRenderTarget(large)
-      renderer.clear()
-      painter.uniforms.halfSize.value.set(...spans[s])
-      for (const [part,map,leaf] of [['wood',bark,0],['crown',foliage,1]]) {
-        const from = model[part], g = new InstancedBufferGeometry()
-        for (const name of ['position','normal','uv','color','surface']) if (from.attributes[name]) g.setAttribute(name,from.attributes[name].clone())
-        g.setIndex(from.index.clone())
-        // (without the two loose leaves at its end)
-        g.setDrawRange(0,from.index.count-(leaf ? 12 : 0))
-        g.instanceCount = NET*NET
-        body.geometry = g
-        painter.uniforms.map.value = map
-        painter.uniforms.leaf.value = leaf
-        renderer.render(scene,lens)
-        spent.push(g)
+    try {
+      renderer.autoClear = false
+      renderer.setClearColor(0,0)
+      renderer.initRenderTarget(sheet)
+      const gl = renderer.getContext()
+      for (const t of sheet.textures) {
+        renderer.state.bindTexture(gl.TEXTURE_2D,renderer.properties.get(t).__webglTexture)
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAX_LEVEL,levels(tile))
       }
-      const x = (s%ROWS)*side, y = Math.floor(s/ROWS)*side
-      if (s === models.length-1) for (const t of sheet.textures) t.generateMipmaps = true
-      sheet.viewport.set(x,y,side,side)
-      printer.uniforms.corner.value.set(x,y)
+      renderer.state.unbindTexture()
       renderer.setRenderTarget(sheet)
-      renderer.render(plate,lens)
-    })
-    renderer.setRenderTarget(target)
-    sheet.viewport.set(0,0,ROWS*side,ROWS*side)
-    renderer.setClearColor(tone,alpha)
-    renderer.autoClear = clear
-    for (const g of spent) g.dispose()
-    page.geometry.dispose()
-    painter.dispose()
-    printer.dispose()
-    large.dispose()
+      renderer.clear()
+      // Mipmaps are made once, after the last picture.
+      models.forEach((model,s) => {
+        renderer.setRenderTarget(large)
+        renderer.clear()
+        painter.uniforms.halfSize.value.set(...spans[s])
+        for (const [part,map,leaf] of [['wood',bark,0],['crown',foliage,1]]) {
+          const from = model[part], g = new InstancedBufferGeometry()
+          for (const name of ['position','normal','uv','color','surface']) if (from.attributes[name]) g.setAttribute(name,from.attributes[name].clone())
+          g.setIndex(from.index.clone())
+          // (without the two loose leaves at its end)
+          g.setDrawRange(0,from.index.count-(leaf ? 12 : 0))
+          g.instanceCount = NET*NET
+          body.geometry = g
+          painter.uniforms.map.value = map
+          painter.uniforms.leaf.value = leaf
+          renderer.render(scene,lens)
+          spent.push(g)
+        }
+        const x = (s%ROWS)*side, y = Math.floor(s/ROWS)*side
+        if (s === models.length-1) for (const t of sheet.textures) t.generateMipmaps = true
+        sheet.viewport.set(x,y,side,side)
+        printer.uniforms.corner.value.set(x,y)
+        renderer.setRenderTarget(sheet)
+        renderer.render(plate,lens)
+      })
+    } finally {
+      for (const t of sheet.textures) t.generateMipmaps = false
+      renderer.setRenderTarget(target)
+      sheet.viewport.set(0,0,ROWS*side,ROWS*side)
+      renderer.setClearColor(tone,alpha)
+      renderer.autoClear = clear
+      for (const g of spent) g.dispose()
+      page.geometry.dispose()
+      painter.dispose()
+      printer.dispose()
+      large.dispose()
+    }
   }
   // The island takes the pictures once its paintings are cut to their shares
   // and marked to be let go (index.js): the camera would send them whole and
@@ -220,11 +229,11 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
     wp=foot+turned*(q+vec3(0.,halfSize.y,0.));
     world=vec4(wp,1.);
     norm=vec3(0.,1.,0.);
-    turning=vec4(turned[0].xz*lengths.x,lengths.y*turned[1].y,0.);
+    turning=vec4(turned[0].xz*lengths.x,turned[2].xz*lengths.z);
     vec2 e=d.xz/(abs(d.x)+d.y+abs(d.z));
     e=clamp((vec2(e.x+e.y,e.x-e.y)*.5+.5)*(NET-1.),0.,NET-1.001);
     vec2 cell=floor(e),f=e-cell;
-    share=vec3(1.-max(f.x,f.y),min(f.x,f.y),abs(f.x-f.y));
+    share=vec4(1.-max(f.x,f.y),min(f.x,f.y),abs(f.x-f.y),lengths.y*turned[1].y);
     vec2 cells[3]=vec2[3](cell,cell+1.,cell+(f.x>f.y?vec2(1.,0.):vec2(0.,1.)));
     vec3 hd=normalize(vec3(d.x,0.,d.z)+vec3(.0001,0.,0.));
     float top=smoothstep(.65,.95,d.y);
@@ -242,40 +251,43 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   `
   const declare = `
     uniform vec2 treeSpan[${models.length}];
-    flat out vec3 share; flat out vec4 turning; flat out vec2 pages[3]; out vec2 looks[3];
+    flat out vec4 share; flat out vec4 turning; flat out vec2 pages[3]; out vec2 looks[3];
     ${net}`
+  // Half a texel inside the coarsest mip keeps neighbours from bleeding in.
+  const limit = (1-1/(tile/(1<<levels(tile)))).toFixed(4)
   // Read before anything else: most of a card is open sky.
   const read = `
   vec4 mark=vec4(0.),leaves=vec4(0.);
   for(int i=0;i<3;i++){
-    vec2 at=(pages[i]+clamp(looks[i],-.98,.98)*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
+    if(max(abs(looks[i].x),abs(looks[i].y))>.99)continue;
+    vec2 at=(pages[i]+clamp(looks[i],-${limit},${limit})*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
     mark+=share[i]*texture2D(card,at);
     leaves+=share[i]*texture2D(leafSheet,at);
   }
+  float leaf=clamp(leaves.a/max(mark.a,.001),0.,1.);
   // A trunk is thinner than a picture's dot: wood stands on slightly less
   // cover than leaves so it holds together at distance without ghosting.
-  if(mark.a<mix(cutoff*.75,cutoff,leaves.a/max(mark.a,.001)))discard;
+  if(mark.a<mix(cutoff*.75,cutoff,leaf))discard;
   leaves/=mark.a;
   mark.rgb*=${range.toFixed(1)}/mark.a;
   vec3 told=leaves.xyz*2.-1.;
-  vec3 N=normalize(vec3(turning.x*told.x-turning.y*told.z,turning.z*told.y,turning.y*told.x+turning.x*told.z)+vec3(0.,.0001,0.));`
+  vec3 N=normalize(vec3(turning.x*told.x+turning.z*told.z,share.w*told.y,turning.y*told.x+turning.w*told.z)+vec3(0.,.0001,0.));`
   const swap = (source,from,to) => {
     if (!source.includes(from)) throw new Error('views.js: the painted shader no longer holds '+from)
     return source.replace(from,to)
   }
   // options: as ctx.material's, its bend run after the card is placed.
-  function material(name,{place,declare:own = '',bend = '',finish = '',distant = false}) {
+  function material(name,{place,declare:own = '',bend = '',finish = ''}) {
     const m = ctx.material({name,map:colour,aerial:ctx.aerial,alphaTest:.34,bendDecl:own+declare,bend:vertex(place)+bend,finish,
       uniforms:{leafSheet:{value:shape},treeSpan:{value:spans.map(([w,h]) => new Vector2(w,h))}}})
     let s = m.fragmentShader
     s = swap(s,'uniform sampler2D card;',`uniform sampler2D card, leafSheet;
-flat in vec3 share; flat in vec4 turning; flat in vec2 pages[3]; in vec2 looks[3];`)
+flat in vec4 share; flat in vec4 turning; flat in vec2 pages[3]; in vec2 looks[3];`)
     s = swap(s,'vec3 N = normalize(vForm);',read)
     s = swap(s,'if(!gl_FrontFacing)N=-N;','')
     s = swap(s,'vec4 mark=texture2D(card,vCard);\n  if(mark.a<cutoff)discard;','')
     // The crown takes the tree's colour, the wood keeps its own.
-    m.fragmentShader = swap(s,'base*=mark.rgb;','base=mark.rgb*mix(vec3(1.),vTint,leaves.a);')
-    if (distant) m.defines.DISTANT = 1
+    m.fragmentShader = swap(s,'base*=mark.rgb;','base=mark.rgb*mix(vec3(1.),vTint,leaf);')
     // Not a cut-out to be drawn into shadow maps or packed as one.
     delete m.userData.cutoutMap
     return m

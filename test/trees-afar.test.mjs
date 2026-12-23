@@ -6,6 +6,10 @@ import {NET,NAME,ROWS,taken,nearest,span,cards,levels,tileOf,treeViews} from '..
 import {sheetBudget} from '../src/render/budget.js'
 import {parks} from '../src/island/park/shapes.js'
 import {plantPark} from '../src/island/park/plant.js'
+import {dressParks} from '../src/island/park/dress.js'
+import {features} from '../src/island/park/features.js'
+import {KINDS} from '../src/island/dress/tile.js'
+import {Instances,STRIDE} from '../src/island/dress/common.js'
 import {ground} from '../src/island/park/ground.js'
 
 // The share each picture has of a direction, as one list.
@@ -66,8 +70,13 @@ test('the pictures are smaller on the light setting and on a device short of mem
   assert.equal(tileOf({low:false,sheets:full}),96)
   assert.equal(tileOf({low:true,sheets:full}),64)
   assert.equal(tileOf({low:true,sheets:short}),32)
-  // The smallest copy keeps eight dots or more to a picture.
-  for (const tile of [96,64,48,32]) assert.ok(tile/2**levels(tile) >= 8 && tile/2**levels(tile) < 16,String(tile))
+  // Even arbitrary non-half shares land on a whole multiple of their coarsest mip step.
+  for (const low of [false,true]) for (const share of [.2,.33,.45,.6,.75,.85,1]) {
+    const tile = tileOf({low,sheets:{share:() => share}})
+    const step = 1 << levels(tile)
+    assert.equal(tile % step,0,`low=${low} share=${share} tile=${tile} step=${step}`)
+    assert.ok(tile/step >= 8 && tile/step < 16,String(tile))
+  }
 })
 
 test('the card is drawn by the painted shader, which still holds what is changed in it',() => {
@@ -75,29 +84,55 @@ test('the card is drawn by the painted shader, which still holds what is changed
   const ctx = {low:true,material:({uniforms}) => ({fragmentShader:frag,uniforms,defines:{},userData:{cutoutMap:1}})}
   const views = treeViews(ctx,[study(5,16),study(6,18)])
   assert.equal(views.sheet.width,ROWS*NET*64)
-  const m = views.material('Test',{place:'',distant:true})
+  assert.ok(views.sheet.textures.every(t => !t.generateMipmaps),'mipmaps stay off until the last picture')
+  const m = views.material('Test',{place:''})
   assert.ok(m.fragmentShader.includes('leafSheet') && !m.fragmentShader.includes('vec4 mark=texture2D(card,vCard);'))
-  assert.equal(m.defines.DISTANT,1)
+  assert.ok(m.fragmentShader.includes('max(abs(looks[i].x),abs(looks[i].y))>.99'))
+  assert.ok(m.fragmentShader.includes('clamp(looks[i],-0.8750,0.8750)'))
+  assert.ok(m.fragmentShader.includes('clamp(leaves.a/max(mark.a,.001),0.,1.)'))
+  assert.equal(m.defines.DISTANT,undefined)
   assert.equal(m.userData.cutoutMap,undefined)
 })
 
-test('the parks\' woods seen from afar are the trees the tiles plant, each where it stands',() => {
+test('the parks\' woods seen from afar match dressParks on both tiers, including Mall elms',() => {
   const studies = Array.from({length:16},() => ({size:new Vector3(10,2,10)}))
-  const material = new MeshBasicMaterial()
-  const ctx = {low:true,renderer:{},studio:{models:studies,views:{material:() => material}}}
-  const [group] = ground.build({ctx,STREET:-19.2,materials:{trim:material}}).items
-  const woods = group.children.filter(m => m.name === 'Island parks · woods')
-  const {list,central} = parks()
-  const planted = list.flatMap(park => plantPark(park,{central:park === central,low:true}).trees)
-  let cardsOf = 0
-  const stands = new Set()
-  for (const {geometry} of woods) {
-    const at = geometry.attributes.position, stand = geometry.attributes.stand
-    cardsOf += geometry.index.count/6
-    for (let v = 0; v < at.count; v += 4)
-      stands.add([at.getX(v).toFixed(1),at.getZ(v).toFixed(1),stand.getW(v),(2*stand.getZ(v)).toFixed(3)].join())
+  const buildFor = (low,material) => {
+    const ctx = {low,renderer:{},studio:{models:studies,views:{material:() => material}}}
+    return ground.build({ctx,STREET:-19.2,materials:{trim:material}}).items[0].children.filter(m => m.name === 'Island parks · woods')
   }
-  assert.equal(cardsOf,planted.length)
-  for (const t of planted.filter((t,k) => k % 97 === 0))
-    assert.ok(stands.has([Math.fround(t.x).toFixed(1),Math.fround(t.z).toFixed(1),t.form,t.height.toFixed(3)].join()),`${t.x},${t.z}`)
+  const matA = new MeshBasicMaterial(), matB = new MeshBasicMaterial()
+  const woodsLow = buildFor(true,matA), woodsHigh = buildFor(false,matB)
+  // Separate contexts get their own woods material (no module-level cache leak).
+  assert.equal(woodsLow[0].material,matA)
+  assert.equal(woodsHigh[0].material,matB)
+
+  // Check exact parity against dressParks on tiles covering Central Park + the Mall elms.
+  const collect = woods => {
+    const stands = new Set()
+    let cardsOf = 0
+    for (const {geometry} of woods) {
+      const at = geometry.attributes.position, stand = geometry.attributes.stand
+      cardsOf += geometry.index.count/6
+      for (let v = 0; v < at.count; v += 4)
+        stands.add([at.getX(v).toFixed(1),at.getZ(v).toFixed(1),stand.getW(v),(2*stand.getZ(v)).toFixed(3)].join())
+    }
+    return {cardsOf,stands}
+  }
+  const {list,central} = parks()
+  const expectedTotal = list.reduce((s,p) => s+plantPark(p,{central:p === central}).trees.length,0)+features().elms.length
+  for (const woods of [woodsLow,woodsHigh]) {
+    const {cardsOf,stands} = collect(woods)
+    assert.equal(cardsOf,expectedTotal)
+    // Sample a Mall tile (elms + woods) dressed by dressParks directly.
+    const mall = features().elms[0]
+    const x0 = Math.floor(mall.x/256)*256, z0 = Math.floor(mall.z/256)*256
+    const out = Object.fromEntries(KINDS.map(k => [k,new Instances()]))
+    dressParks([x0,z0,x0+256,z0+256],-19.2,out,[])
+    const data = out.tree.array()
+    assert.ok(data.length > 0)
+    for (let k = 0; k < data.length; k += STRIDE) {
+      const x = data[k], z = data[k+2], h = data[k+5], form = Math.floor(data[k+7])
+      assert.ok(stands.has([Math.fround(x).toFixed(1),Math.fround(z).toFixed(1),form,h.toFixed(3)].join()),`${x},${z},${form},${h}`)
+    }
+  }
 })

@@ -9,7 +9,7 @@ import {Batch} from '../../world/batch.js'
 import {keep} from '../../render/keep.js'
 import {TILE} from '../format.js'
 import {parks,contains} from './shapes.js'
-import {plantPark,meadowRings,wallStretches,archBlocks,ARCH,WALL} from './plant.js'
+import {plantPark,meadowRings,wallStretches,archBlocks,ARCH,WALL,SPANS} from './plant.js'
 import {kinds} from '../dress/kit.js'
 import {features} from './features.js'
 import {addWalks} from './walks.js'
@@ -102,9 +102,8 @@ function arch(b,at,y) {
 // one mesh, drawn in one go; each tile's share of it is left out of the
 // mesh's index while the tile's own trees stand there.
 const CELL = 20
-let clad = null
 function canopy(chunks,y,ctx) {
-  const {models,views} = studio(ctx)
+  const s = studio(ctx), {models,views} = s
   const n = chunks.reduce((sum,c) => sum+c.trees.length,0)
   const position = new Float32Array(12*n), stand = new Float32Array(16*n), color = new Uint8Array(12*n)
   let v = 0
@@ -112,10 +111,11 @@ function canopy(chunks,y,ctx) {
     const from = 6*v
     for (const t of c.trees) {
       const hue = hues[t.hue%hues.length]
+      const r = Math.round(hue[0]*t.light*159), g = Math.round(hue[1]*t.light*159), b = Math.round(hue[2]*t.light*159)
       for (let k = 0, i = 4*v; k < 4; k++, i++) {
         position.set([t.x,y,t.z],3*i)
         stand.set([t.yaw,t.width,t.height/models[t.form].size.y,t.form],4*i)
-        color.set([hue[0]*t.light*159,hue[1]*t.light*159,hue[2]*t.light*159],3*i)
+        color.set([r,g,b],3*i)
       }
       v++
     }
@@ -128,7 +128,7 @@ function canopy(chunks,y,ctx) {
   geometry.setAttribute('stand',new BufferAttribute(stand,4))
   geometry.setAttribute('color',new BufferAttribute(color,3,true))
   geometry.setIndex(new BufferAttribute(cards(n),1))
-  clad ??= views.material('Island parks · woods',{distant:true,
+  s.woods ??= views.material('Island parks · woods',{
     declare:`attribute vec4 stand;
 #define surface vec3(10.,.065,1.)
 #define normal vec3(0.,1.,0.)
@@ -144,7 +144,7 @@ function canopy(chunks,y,ctx) {
   geometry.computeBoundingSphere()
   geometry.boundingSphere.radius += 40
   for (const a of Object.values(geometry.attributes)) a.onUpload(function () { this.array = null })
-  const m = new Mesh(geometry,clad)
+  const m = new Mesh(geometry,s.woods)
   m.matrixAutoUpdate = false
   m.castShadow = false
   m.visible = false
@@ -240,6 +240,12 @@ export const ground = {
     const water = []
     const lawns = new Batch(), surface = new Batch(), stone = new Batch()
     const chunks = new Map()
+    const put = t => {
+      const key = Math.floor(t.x/TILE)+','+Math.floor(t.z/TILE)
+      let c = chunks.get(key)
+      if (!c) chunks.set(key,c = {x:(Math.floor(t.x/TILE)+.5)*TILE,z:(Math.floor(t.z/TILE)+.5)*TILE,trees:[]})
+      c.trees.push(t)
+    }
     for (const park of list) {
       const isCentral = park === central
       // Lawns, with the lakes cut out.
@@ -268,13 +274,13 @@ export const ground = {
         wall(stone,park,STREET)
         for (const ring of meadowRings(park)) lid(lawns,[ring],STREET+.075,{color:meadow,kind:'leaf'})
       }
-      // The woods seen from afar: the trees the tiles plant, each where it stands.
-      if (ctx.renderer) for (const t of plantPark(park,{central:isCentral,low}).trees) {
-        const key = Math.floor(t.x/TILE)+','+Math.floor(t.z/TILE)
-        let c = chunks.get(key)
-        if (!c) chunks.set(key,c = {x:(Math.floor(t.x/TILE)+.5)*TILE,z:(Math.floor(t.z/TILE)+.5)*TILE,trees:[]})
-        c.trees.push(t)
-      }
+      // The woods seen from afar: the trees the tiles plant (dress.js always
+      // dresses parks at full density, on every tier), each where it stands.
+      if (ctx.renderer) for (const t of plantPark(park,{central:isCentral}).trees) put(t)
+    }
+    if (ctx.renderer) for (const e of features().elms) {
+      const hue = [7,0,7][Math.abs(Math.round(e.x+e.z))%3], crown = e.height*.63
+      put({x:e.x,z:e.z,yaw:e.yaw,width:crown/SPANS[0],height:e.height,form:8,hue,light:1})
     }
     if (archAt) arch(stone,archAt,STREET)
     const colliders = []
