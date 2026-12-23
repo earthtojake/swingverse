@@ -10,7 +10,8 @@ import {studies,nearby} from '../../world/trees/specimens.js'
 import {sprays} from '../../world/trees/sprays.js'
 import {barkPrint} from '../../world/trees/bark.js'
 import {sightline,transition} from '../../world/trees/profiles.js'
-import {treeViews,cards} from '../../world/trees/views.js'
+import {under} from '../perf/order.js'
+import {treeViews,cards,CORNERS} from '../../world/trees/views.js'
 
 // Metres: full detail inside NEAR, pictures past it.
 export const NEAR = 130
@@ -32,7 +33,7 @@ export function grove(ctx,find,{near = 600,far = 7000} = {}) {
   // The far layer: one card a tree, turned to the eye (views.js).
   const N = models.length
   const geometry = new BufferGeometry()
-  for (const name of ['position','normal','color']) geometry.setAttribute(name,new BufferAttribute(new Float32Array(12).fill(1),3))
+  for (const name of ['position','normal','color']) geometry.setAttribute(name,new BufferAttribute(new Float32Array(3*CORNERS).fill(1),3))
   geometry.setIndex(new BufferAttribute(cards(1),1))
   const study = new InstancedBufferAttribute(new Float32Array(far),1).setUsage(DynamicDrawUsage)
   geometry.setAttribute('study',study)
@@ -47,7 +48,7 @@ export function grove(ctx,find,{near = 600,far = 7000} = {}) {
   mesh.frustumCulled = false
   mesh.name = 'Island trees · afar'
   mesh.userData.dynamic = true
-  ctx.scene.add(mesh)
+  ctx.scene.add(under(mesh,'trees'))
 
   const pool = Array.from({length:near},() => ({model:0,matrix:new Matrix4(),color:new Color()}))
   const list = [], M = new Matrix4(), S = new Matrix4(), seen = new Vector3(Infinity,0,0)

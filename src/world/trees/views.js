@@ -8,7 +8,7 @@
 // Inspired by Ryan Brucks' octahedral impostors: https://shaderbits.com/blog/octahedral-impostors
 import {
   BufferGeometry, GLSL3, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter,
-  Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, WebGLRenderTarget
+  Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget
 } from 'three'
 
 // Directions along each side of the net, and studies along each side of the sheet.
@@ -70,6 +70,38 @@ export function heart(model) {
   let sum = 0
   for (let k = 0; k < n; k++) sum += p.getY(k)
   return sum/n-span(model)[1]
+}
+
+// A study's outline as it spins: up to six [how far out, how high] rings, from
+// foot to top, whose hull holds all of it. Heights are from its middle.
+export const RINGS = 6
+export function rings(model) {
+  const half = span(model)[1], all = []
+  for (const [part,loose] of [['crown',8],['wood',0]]) {
+    const p = model[part]?.attributes.position
+    if (p) for (let k = 0; k < p.count-loose; k++) all.push([Math.hypot(p.getX(k),p.getZ(k)),p.getY(k)-half])
+  }
+  all.sort((a,b) => a[1]-b[1] || a[0]-b[0])
+  const turn = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]), hull = []
+  for (const p of all) {
+    while (hull.length > 1 && turn(hull.at(-2),hull.at(-1),p) <= 0) hull.pop()
+    hull.push(p)
+  }
+  // Two neighbours give way to the point where the sides beyond them meet,
+  // where that adds least.
+  while (hull.length > RINGS) {
+    let best = null
+    for (let k = 0; k+3 < hull.length; k++) {
+      const [a,b,c,d] = hull.slice(k,k+4), u = [b[0]-a[0],b[1]-a[1]], v = [d[0]-c[0],d[1]-c[1]]
+      const across = u[0]*v[1]-u[1]*v[0]
+      if (across < 1e-9) continue
+      const t = ((c[0]-a[0])*v[1]-(c[1]-a[1])*v[0])/across, met = [a[0]+t*u[0],a[1]+t*u[1]], more = turn(b,met,c)
+      if (!best || more < best.more) best = {k,met,more}
+    }
+    hull.splice(best.k+1,2,best.met)
+  }
+  while (hull.length < RINGS) hull.push(hull.at(-1))
+  return hull
 }
 
 const photograph = {
@@ -149,7 +181,7 @@ export const tileOf = ctx => {
 // paintings.
 export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   const {renderer} = ctx, side = NET*tile
-  const spans = models.map(span), hearts = models.map(heart)
+  const spans = models.map(span), hearts = models.map(heart), outlines = models.map(rings)
   const sheet = new WebGLRenderTarget(ROWS*side,ROWS*side,{count:2,depthBuffer:false,
     generateMipmaps:false,minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter})
   const [colour,shape] = sheet.textures
@@ -234,8 +266,28 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
     // Never from below: a tree is not photographed from under the ground.
     vec3 d=normalize(vec3(sight.x,max(sight.y,0.),sight.z)+vec3(.0001,0.,0.)),right,up; vec2 reach;
     framed(d,halfSize,right,up,reach);
-    vec2 corner=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.;
-    vec3 q=(right*(corner.x*reach.x)+up*(corner.y*reach.y))*1.02;
+    // Six corners close round the tree, for every dot of open sky is read before
+    // it is let go: a box as high as its outline is from here, without the two
+    // empty corners beside the trunk. rim_: how far the outline reaches up, down
+    // and slantwise down.
+    vec3 rim_=vec3(-1e6);
+    float back=length(up.xz),slanted=length(vec2(.6,.8*back));
+    for(int k=0;k<${RINGS/2};k++){
+      vec4 ring=treeRings[kindred*${RINGS/2}+k];
+      vec2 high=ring.yw*up.y;
+      rim_=max(rim_,max(vec3(high.x+ring.x*back,ring.x*back-high.x,ring.x*slanted-.8*high.x),
+        vec3(high.y+ring.z*back,ring.z*back-high.y,ring.z*slanted-.8*high.y)));
+    }
+    // (some to spare, more from higher up: the pictures were taken a little to
+    // the side of here)
+    rim_+=(.06+.2*back)*halfSize.y;
+    vec2 box=reach*1.02;
+    rim_.xy=min(rim_.xy,vec2(box.y));
+    int tier=(gl_VertexID%6)/2;
+    vec2 corner=tier==2?vec2(box.x,rim_.x):tier==1?vec2(box.x,max(-rim_.y,(.6*box.x-rim_.z)/.8)):
+      vec2(min(box.x,(rim_.z-.8*rim_.y)/.6),-rim_.y);
+    if((gl_VertexID%6)%2==0)corner.x=-corner.x;
+    vec3 q=right*corner.x+up*corner.y;
     wp=foot+turned*(q+vec3(0.,halfSize.y,0.));
     world=vec4(wp,1.);
     norm=vec3(0.,1.,0.);
@@ -273,13 +325,15 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   const declare = `
     uniform vec2 treeSpan[${models.length}];
     uniform float treeHeart[${models.length}];
+    uniform vec4 treeRings[${models.length*RINGS/2}];
     flat out vec4 share; flat out vec4 turning; flat out vec2 pages[3]; flat out vec3 lean; out vec2 looks[3]; out float rise;
     ${net}`
   // A picture is read up to half a dot of its coarsest copy from its edge: past
   // that its neighbour bleeds in. (Not held there: that would smear the foot of
   // a trunk down the card.)
   const limit = (1-1/(tile/(1<<levels(tile)))).toFixed(4)
-  // Read before anything else: most of a card is open sky.
+  // Read before anything else: much of a card is open sky, which only the
+  // cover can tell. Which way the leaves face is read where there are any.
   const read = `
   vec4 mark=vec4(0.),leaves=vec4(0.);
   for(int i=0;i<3;i++){
@@ -287,18 +341,24 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
     float inside=step(max(abs(look.x),abs(look.y)),${limit});
     vec2 at=(pages[i]+look*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
     mark+=inside*share[i]*texture2D(card,at);
-    leaves+=inside*share[i]*texture2D(leafSheet,at);
   }
-  float leaf=clamp(leaves.a/max(mark.a,.001),0.,1.);
   // Half way between two pictures one outline gives way to the other. With one
   // cutoff for every dot all of it would change at once, up to a fifth of the
   // crown: a loose stipple lets it change dot by dot over a few degrees. (Not
   // the stipple of transition() in profiles.js: where a card fades in, that
   // one would keep only the dots with a low cutoff.)
   float speck=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+  float enough=cutoff+(speck-.5)*${loose};
+  if(mark.a<enough*.6)discard;
+  for(int i=0;i<3;i++){
+    vec2 look=looks[i]+vec2(0.,lean[i]*min(rise,0.));
+    float inside=step(max(abs(look.x),abs(look.y)),${limit});
+    leaves+=inside*share[i]*texture2D(leafSheet,(pages[i]+look*.5+.5)*${(1/(NET*ROWS)).toFixed(6)});
+  }
+  float leaf=clamp(leaves.a/max(mark.a,.001),0.,1.);
   // A trunk is thinner than a picture's dot: wood stands on slightly less
   // cover than leaves so it holds together at distance without ghosting.
-  if(mark.a<(cutoff+(speck-.5)*${loose})*mix(.6,1.,leaf))discard;
+  if(mark.a<enough*mix(.6,1.,leaf))discard;
   leaves/=mark.a;
   mark.rgb*=${range.toFixed(1)}/mark.a;
   vec3 told=leaves.xyz*2.-1.;
@@ -310,13 +370,21 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   // options: as ctx.material's, its bend run after the card is placed.
   function material(name,{place,declare:own = '',bend = '',finish = ''}) {
     const m = ctx.material({name,map:colour,aerial:ctx.aerial,alphaTest:.5,bendDecl:own+declare,bend:vertex(place)+bend,finish,
-      uniforms:{leafSheet:{value:shape},treeSpan:{value:spans.map(([w,h]) => new Vector2(w,h))},treeHeart:{value:hearts}}})
+      uniforms:{leafSheet:{value:shape},treeSpan:{value:spans.map(([w,h]) => new Vector2(w,h))},treeHeart:{value:hearts},
+        treeRings:{value:outlines.flatMap(o => [0,2,4].map(k => new Vector4(...o[k],...o[k+1])))}}})
     let s = m.fragmentShader
     s = swap(s,'uniform sampler2D card;',`uniform sampler2D card, leafSheet;
 flat in vec4 share; flat in vec4 turning; flat in vec2 pages[3]; flat in vec3 lean; in vec2 looks[3]; in float rise;`)
     s = swap(s,'vec3 N = normalize(vForm);',read)
     s = swap(s,'if(!gl_FrontFacing)N=-N;','')
     s = swap(s,'vec4 mark=texture2D(card,vCard);\n  if(mark.a<cutoff)discard;','')
+    // A card is always leaves and never near: what the shader works out for
+    // windows, metal and the brush's relief (gone by 36 m) comes to nothing
+    // here. Told so, the compiler leaves it out.
+    s = swap(s,'int k=clamp(int(vSurface.x+.5),0,15);','const int k=10;')
+    s = swap(s,'float grip=vSurface.z;','const float grip=1.;')
+    s = swap(s,'float glow=vSurface.y;','float glow=.065;')
+    s = swap(s,'vec3 n=normalize(N-scratch*relief*(1.-smoothstep(8.,36.,dist)));','vec3 n=N;')
     // The crown takes the tree's colour, the wood keeps its own.
     m.fragmentShader = swap(s,'base*=mark.rgb;','base=mark.rgb*mix(vec3(1.),vTint,leaf);')
     // Not a cut-out to be drawn into shadow maps or packed as one.
@@ -326,9 +394,10 @@ flat in vec4 share; flat in vec4 turning; flat in vec2 pages[3]; flat in vec3 le
   return {models,colour,shape,spans,material,sheet,take}
 }
 
-// The corners of n cards: two triangles each.
+// The corners of n cards, in pairs from the foot up: four triangles each.
+export const CORNERS = 6, STEPS = 12
 export function cards(n) {
-  const index = new (n*4 > 65535 ? Uint32Array : Uint16Array)(6*n)
-  for (let k = 0, v = 0; k < n; k++, v += 4) index.set([v,v+1,v+3,v,v+3,v+2],6*k)
+  const index = new (n*CORNERS > 65535 ? Uint32Array : Uint16Array)(STEPS*n)
+  for (let k = 0, v = 0; k < n; k++, v += CORNERS) index.set([v,v+1,v+3,v,v+3,v+2,v+2,v+3,v+5,v+2,v+5,v+4],STEPS*k)
   return index
 }

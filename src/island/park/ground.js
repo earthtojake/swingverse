@@ -14,7 +14,8 @@ import {kinds} from '../dress/kit.js'
 import {features} from './features.js'
 import {addWalks} from './walks.js'
 import {hues,bend} from '../../world/trees.js'
-import {cards} from '../../world/trees/views.js'
+import {cards,CORNERS,STEPS} from '../../world/trees/views.js'
+import {under} from '../perf/order.js'
 import {studio} from '../dress/grove.js'
 
 // The home map's park colours: its turf and the meadow's longer grass;
@@ -105,14 +106,14 @@ const CELL = 20
 function canopy(chunks,y,ctx) {
   const s = studio(ctx), {models,views} = s
   const n = chunks.reduce((sum,c) => sum+c.trees.length,0)
-  const position = new Float32Array(12*n), stand = new Float32Array(16*n), color = new Uint8Array(12*n)
+  const position = new Float32Array(3*CORNERS*n), stand = new Float32Array(4*CORNERS*n), color = new Uint8Array(3*CORNERS*n)
   let v = 0
   for (const c of chunks) {
-    const from = 6*v
+    const from = STEPS*v
     for (const t of c.trees) {
       const hue = hues[t.hue%hues.length]
       const r = Math.round(hue[0]*t.light*159), g = Math.round(hue[1]*t.light*159), b = Math.round(hue[2]*t.light*159)
-      for (let k = 0, i = 4*v; k < 4; k++, i++) {
+      for (let k = 0, i = CORNERS*v; k < CORNERS; k++, i++) {
         position.set([t.x,y,t.z],3*i)
         stand.set([t.yaw,t.width,t.height/models[t.form].size.y,t.form],4*i)
         color.set([r,g,b],3*i)
@@ -120,7 +121,7 @@ function canopy(chunks,y,ctx) {
       v++
     }
     // The chunk's trees are a run of the index.
-    c.run = [from,6*v]
+    c.run = [from,STEPS*v]
     c.shown = c.wanted = -1
   }
   const geometry = new BufferGeometry()
@@ -150,6 +151,7 @@ function canopy(chunks,y,ctx) {
   m.visible = false
   // Its index is written again as tiles come and go.
   m.userData.dynamic = true
+  under(m,'trees')
   // Draw each chunk as wanted (c.wanted: -1 not at all, 0 drawn), if that changed.
   const show = () => {
     if (chunks.every(c => c.shown === c.wanted)) return

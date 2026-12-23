@@ -5,7 +5,7 @@ import {BufferAttribute,BufferGeometry,MeshBasicMaterial,Vector3} from 'three'
 import {grow} from '../src/world/trees.js'
 import {studies} from '../src/world/trees/specimens.js'
 import {transition} from '../src/world/trees/profiles.js'
-import {NET,NAME,ROWS,taken,nearest,span,cards,levels,tileOf,treeViews} from '../src/world/trees/views.js'
+import {NET,NAME,ROWS,taken,nearest,span,rings,cards,CORNERS,RINGS,levels,tileOf,treeViews} from '../src/world/trees/views.js'
 import {sheetBudget} from '../src/render/budget.js'
 import {parks} from '../src/island/park/shapes.js'
 import {plantPark} from '../src/island/park/plant.js'
@@ -61,10 +61,24 @@ test('a study\'s bounds are its widest reach from the trunk and half its height'
   assert.equal(span({...study(5,16),radius:7})[0],7.07)
 })
 
-test('a card is two triangles over its own four corners',() => {
-  assert.deepEqual([...cards(2)],[0,1,3,0,3,2,4,5,7,4,7,6])
-  assert.ok(cards(16383) instanceof Uint16Array && cards(16384) instanceof Uint32Array)
-  assert.equal(Math.max(...cards(16384).subarray(-6)),4*16384-1)
+test('a card is four triangles over its own six corners',() => {
+  assert.deepEqual([...cards(2)],[0,1,3,0,3,2,2,3,5,2,5,4,6,7,9,6,9,8,8,9,11,8,11,10])
+  assert.ok(cards(10922) instanceof Uint16Array && cards(10923) instanceof Uint32Array)
+  assert.equal(Math.max(...cards(10923).subarray(-12)),6*10923-1)
+})
+
+test('a study\'s rings hold every corner of it',() => {
+  for (const model of grown) {
+    const hull = rings(model), half = span(model)[1]
+    assert.equal(hull.length,RINGS)
+    for (const [part,loose] of [['crown',8],['wood',0]]) {
+      const p = model[part].attributes.position
+      for (let v = 0; v < p.count-loose; v++) for (let t = -1.5; t <= 1.5; t += .25) {
+        const reach = (r,y) => r*Math.cos(t)+y*Math.sin(t)
+        assert.ok(reach(Math.hypot(p.getX(v),p.getZ(v)),p.getY(v)-half) <= Math.max(...hull.map(h => reach(...h)))+1e-6)
+      }
+    }
+  }
 })
 
 test('the pictures are smaller on the light setting and on a device short of memory',() => {
@@ -114,23 +128,33 @@ const {seen,framed} = (() => {
   const views = treeViews(stage,grown), m = views.material('Test',{place:'int kindred=study; vec3 foot=vec3(0.); mat3 turned=mat3(1.);'})
   const net = m.bendDecl.slice(m.bendDecl.indexOf('const float NET')), paint = m.fragmentShader
   const corner = glsl(net,m.bend)
-  const dot = glsl('',paint.slice(paint.indexOf('vec4 mark=vec4(0.)'),paint.indexOf('discard;')+8))
+  const dot = glsl('',paint.slice(paint.indexOf('vec4 mark=vec4(0.)'),paint.indexOf('leaves/=mark.a;')))
   const frame = glsl(net,'framed(n,half_,right,up,size);')
-  const given = {treeSpan:m.uniforms.treeSpan.value.map(v => [v.x,v.y]),treeHeart:m.uniforms.treeHeart?.value}
+  const given = {treeSpan:m.uniforms.treeSpan.value.map(v => [v.x,v.y]),treeHeart:m.uniforms.treeHeart?.value,
+    treeRings:m.uniforms.treeRings.value.map(v => [v.x,v.y,v.z,v.w])}
   return {
     framed(n,half_) { const io = {n,half_}; frame(io); return io },
     seen(k,turn,lift) {
       const d = bearing(turn,lift), [,half] = views.spans[k], corners = []
-      for (let id = 0; id < 4; id++) {
+      for (let id = 0; id < CORNERS; id++) {
         const io = {...given,study:k,gl_VertexID:id,cameraPosition:[d[0]*1e5,d[1]*1e5+half,d[2]*1e5],looks:[],pages:[],lean:[]}
         corner(io)
         corners.push(io)
       }
-      const [a,b,c] = corners, {right,up} = framed(d,views.spans[k])
-      const [wide,tall] = [b,c].map(o => Math.hypot(...a.wp.map((x,i) => x-o.wp[i])))
+      const {right,up} = framed(d,views.spans[k])
+      const flat = corners.map(o => { const q = [o.wp[0],o.wp[1]-half,o.wp[2]]; return [along(q,right),along(q,up)] })
+      // Three corners tell what every dot of the plane reads: the pair at the
+      // sides and the one above.
+      const [a,b,c] = [2,3,4].map(i => corners[i]), [[x0,y0],[x1],[,y2]] = [2,3,4].map(i => flat[i])
+      const wide = 2*Math.max(...flat.map(p => Math.abs(p[0]))), tall = 2*Math.max(...flat.map(p => Math.abs(p[1])))
+      // Whether the card's outline holds a place on it.
+      const holds = (x,y) => [0,1,3,5,4,2].every((at,i,round) => {
+        const [p,q] = [flat[at],flat[round[(i+1)%6]]]
+        return (q[0]-p[0])*(y-p[1])-(q[1]-p[1])*(x-p[0]) >= -1e-6
+      })
       const io = {...a,cutoff:.5,card:'card',leafSheet:'leaves'}
-      return {d,right,up,wide,tall,pages:a.pages,share:a.share,at(x,y,texture2D,pixel = [.5,.5]) {
-        const u = x/wide+.5, v = y/tall+.5, blend = f => f(a,b,c)
+      return {d,right,up,wide,tall,holds,pages:a.pages,share:a.share,at(x,y,texture2D,pixel = [.5,.5]) {
+        const u = (x-x0)/(x1-x0), v = (y-y0)/(y2-y0), blend = f => f(a,b,c)
         io.looks = [0,1,2].map(i => [0,1].map(j => blend((p,q,r) => p.looks[i][j]+(q.looks[i][j]-p.looks[i][j])*u+(r.looks[i][j]-p.looks[i][j])*v)))
         io.rise = blend((p,q,r) => p.rise+(q.rise-p.rise)*u+(r.rise-p.rise)*v)
         io.texture2D = texture2D
@@ -222,6 +246,36 @@ function drawn(k,turn,lift) {
   return out
 }
 
+test('the card closes round the tree and cuts nothing of it',() => {
+  let empty = 0, all = 0, lost = 0, drew = 0
+  grown.forEach((model,k) => {
+    for (const lift of [0,10,20,30,45,60,75]) for (let turn = 7*k%30; turn < 360; turn += 30) {
+      const view = seen(k,turn*deg,lift*deg), [wide,half] = span(model), {size} = framed(bearing(turn*deg,lift*deg),[wide,half])
+      const dot = 2*size[1]/48, across = Math.ceil(2*size[0]/dot)
+      const read = (which,at) => {
+        const x = at[0]*sheet, y = at[1]*sheet
+        if (x < 0 || y < 0) return [0,0,0,0]
+        const on = picture(k,Math.floor(x)%NET,Math.floor(y)%NET)[Math.floor(y%1*PAGE)*PAGE+Math.floor(x%1*PAGE)]
+        return [on,on,on,on]
+      }
+      let cut = 0, shown = 0
+      for (let i = 0; i < 48; i++) for (let j = 0; j < across; j++) {
+        const x = (j+.5-across/2)*dot, y = (i-23.5)*dot
+        all++
+        const held = view.holds(x,y), on = view.at(x,y,read,[j+.5,i+.5])
+        if (on) shown++
+        if (!held) { empty++; if (on) cut++ }
+      }
+      // (a stray dot of a picture taken from elsewhere may go, not a branch)
+      assert.ok(shown > 60 && cut <= .02*shown,`study ${k}, ${turn} round, ${lift} up: ${cut} of ${shown} dots cut`)
+      lost += cut
+      drew += shown
+    }
+  })
+  assert.ok(lost < .0003*drew,`${lost} of ${drew} dots cut`)
+  assert.ok(empty > .12*all,`${(100*empty/all).toFixed(0)}% of the box is left out`)
+})
+
 test('walking round any study, its outline passes from one picture to the next without a jump',() => {
   let parted = 0
   grown.forEach((model,k) => {
@@ -279,8 +333,8 @@ test('the parks\' woods seen from afar match dressParks on both tiers, including
     let cardsOf = 0
     for (const {geometry} of woods) {
       const at = geometry.attributes.position, stand = geometry.attributes.stand
-      cardsOf += geometry.index.count/6
-      for (let v = 0; v < at.count; v += 4)
+      cardsOf += geometry.index.count/12
+      for (let v = 0; v < at.count; v += CORNERS)
         stands.add([at.getX(v).toFixed(1),at.getZ(v).toFixed(1),stand.getW(v),(2*stand.getZ(v)).toFixed(3)].join())
     }
     return {cardsOf,stands}
