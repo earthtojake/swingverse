@@ -1,11 +1,10 @@
 // The island's parks as the grounds registry takes them: every park the
 // data holds, drawn with its lawns and meadows, paths and drives, lakes
 // with stone banks, the low stone wall round the big park and the arch at
-// the foot of Fifth Avenue, and far off a painted mass of crowns over the
-// woods. The trees, lamps and rocks themselves, and every collision box,
+// the foot of Fifth Avenue, and far off the pictures of its woods. The trees, lamps and rocks themselves, and every collision box,
 // come with the tiles' dressing (dress.js), streamed by distance. All of
 // it stands at street level: it can be run across and landed on.
-import {Color,Group,ShapeUtils,Vector2,Mesh,Vector3} from 'three'
+import {BufferAttribute,BufferGeometry,Group,ShapeUtils,Vector2,Mesh,Vector3} from 'three'
 import {Batch} from '../../world/batch.js'
 import {keep} from '../../render/keep.js'
 import {TILE} from '../format.js'
@@ -14,7 +13,9 @@ import {plantPark,meadowRings,wallStretches,archBlocks,ARCH,WALL} from './plant.
 import {kinds} from '../dress/kit.js'
 import {features} from './features.js'
 import {addWalks} from './walks.js'
-import {hues} from '../../world/trees.js'
+import {hues,bend} from '../../world/trees.js'
+import {cards} from '../../world/trees/views.js'
+import {studio} from '../dress/grove.js'
 
 // The home map's park colours: its turf and the meadow's longer grass;
 // the gravel of the walks and the darker setts along their edges.
@@ -96,34 +97,54 @@ function arch(b,at,y) {
   b.box(x,y+top-4,z,D+.3,.5,W+.3,shade)
 }
 
-// The far view of the woods: one painted crown mass per few trees. The
-// crowns of a five kilometre square are one mesh, drawn in one go; each
-// tile's share of it is left out of the mesh's index while the tile's own
-// trees stand there.
+// The far view of the woods: the tiles' own trees as pictures of them, a
+// card each (world/trees/views.js). The trees of a five kilometre square are
+// one mesh, drawn in one go; each tile's share of it is left out of the
+// mesh's index while the tile's own trees stand there.
 const CELL = 20
-function canopy(chunks,y,material) {
-  const b = new Batch()
-  const tint = new Color()
+let clad = null
+function canopy(chunks,y,ctx) {
+  const {models,views} = studio(ctx)
+  const n = chunks.reduce((sum,c) => sum+c.trees.length,0)
+  const position = new Float32Array(12*n), stand = new Float32Array(16*n), color = new Uint8Array(12*n)
+  let v = 0
   for (const c of chunks) {
-    // The chunk's crowns are a run of the index.
-    const from = b.indexCount
+    const from = 6*v
     for (const t of c.trees) {
-      const hue = hues[t.hue % hues.length]
-      tint.setRGB(hue[0]*.5*t.light,hue[1]*.5*t.light,hue[2]*.5*t.light)
-      const r = 7+t.height*.28
-      b.sphere(t.x,y+t.height*.66,t.z,r,t.height*.3,r,{color:[tint.r,tint.g,tint.b],kind:'leaf'},6,3)
+      const hue = hues[t.hue%hues.length]
+      for (let k = 0, i = 4*v; k < 4; k++, i++) {
+        position.set([t.x,y,t.z],3*i)
+        stand.set([t.yaw,t.width,t.height/models[t.form].size.y,t.form],4*i)
+        color.set([hue[0]*t.light*159,hue[1]*t.light*159,hue[2]*t.light*159],3*i)
+      }
+      v++
     }
-    c.run = [from,b.indexCount]
+    // The chunk's trees are a run of the index.
+    c.run = [from,6*v]
     c.shown = c.wanted = -1
   }
-  const geometry = b.geometry(true)
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position',new BufferAttribute(position,3))
+  geometry.setAttribute('stand',new BufferAttribute(stand,4))
+  geometry.setAttribute('color',new BufferAttribute(color,3,true))
+  geometry.setIndex(new BufferAttribute(cards(n),1))
+  clad ??= views.material('Island parks · woods',{distant:true,
+    declare:`attribute vec4 stand;
+#define surface vec3(10.,.065,1.)
+#define normal vec3(0.,1.,0.)
+`,
+    place:`pigment*=1.6037;
+    int kindred=int(stand.w+.5); vec3 foot=(m*vec4(position,1.)).xyz;
+    vec2 yaw=vec2(cos(stand.x),sin(stand.x))*stand.y;
+    mat3 turned=mat3(yaw.x,0.,-yaw.y,0.,stand.z,0.,yaw.y,0.,yaw.x);`,bend})
   const all = geometry.index.array.slice()
   keep(geometry.index)
   geometry.setDrawRange(0,0)
   // Only the index is written again: the rest is let go once on the card.
   geometry.computeBoundingSphere()
+  geometry.boundingSphere.radius += 40
   for (const a of Object.values(geometry.attributes)) a.onUpload(function () { this.array = null })
-  const m = new Mesh(geometry,material)
+  const m = new Mesh(geometry,clad)
   m.matrixAutoUpdate = false
   m.castShadow = false
   m.visible = false
@@ -247,9 +268,8 @@ export const ground = {
         wall(stone,park,STREET)
         for (const ring of meadowRings(park)) lid(lawns,[ring],STREET+.075,{color:meadow,kind:'leaf'})
       }
-      // The crowns seen from afar, for the larger parks (the big park's
-      // closer woods thinned to the same count of crowns as before).
-      if (park.area > 6000) for (const t of plantPark(park,{central:isCentral,low,thin:isCentral ? 2.8 : 1.8}).trees) {
+      // The woods seen from afar: the trees the tiles plant, each where it stands.
+      if (ctx.renderer) for (const t of plantPark(park,{central:isCentral,low}).trees) {
         const key = Math.floor(t.x/TILE)+','+Math.floor(t.z/TILE)
         let c = chunks.get(key)
         if (!c) chunks.set(key,c = {x:(Math.floor(t.x/TILE)+.5)*TILE,z:(Math.floor(t.z/TILE)+.5)*TILE,trees:[]})
@@ -277,9 +297,9 @@ export const ground = {
       if (!cells.has(cell)) cells.set(cell,[])
       cells.get(cell).push(c)
     }
-    const woods = [...cells.values()].map(list => canopy(list,STREET,api.materials.trim))
+    const woods = [...cells.values()].map(list => canopy(list,STREET,ctx))
     for (const w of woods) {
-      w.mesh.name = 'Island parks · crowns'
+      w.mesh.name = 'Island parks · woods'
       group.add(w.mesh)
     }
     const seen = new Vector3(Infinity,0,0)

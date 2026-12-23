@@ -360,6 +360,8 @@ export async function island(ctx,progress) {
   // The island is long: see it whole from high up.
   camera.far = 26000
   camera.updateProjectionMatrix()
+  // The trees' pictures (world/trees/views.js) take the city's own air.
+  ctx.aerial = air
 
   // Materials: walls with the city's lit rooms, tar roofs, trim and props.
   const rooms = panes(), people = figures()
@@ -1799,6 +1801,8 @@ export async function island(ctx,progress) {
   // On every setting they are first cut to their shares (render/budget.js).
   trim(ctx,scene)
   if (low) letGo(ctx,scene,{meshes:false})
+  // The trees' pictures, from the paintings as they were just cut.
+  ctx.studio?.views.take()
   // And the vertex arrays of what is only drawn (render/trickle.js).
   if (low) shed(scene)
   if (low) {
