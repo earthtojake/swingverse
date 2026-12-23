@@ -241,11 +241,13 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
     for(int k=0;k<3;k++){
       vec3 n=taken(cells[k]),r,t; vec2 size;
       framed(n,halfSize,r,t,size);
-      // Meet the vertical plane through the trunk so the foot stays planted
-      // across the three pictures; tilt back to the picture's plane overhead.
+      // Meet the vertical plane horizontally so the trunk stays planted across
+      // the three pictures, and the picture's own plane vertically so steeper
+      // views are not stretched out of their silhouette.
       vec3 pn=normalize(mix(hd,n,top));
-      vec3 at=q-d*(dot(q,pn)/max(.2,dot(d,pn)));
-      vec2 on=vec2(dot(at,r),dot(at,t))/size*${(1-2*rim).toFixed(4)};
+      vec3 ah=q-d*(dot(q,pn)/max(.2,dot(d,pn)));
+      vec3 an=q-d*(dot(q,n)/max(.2,dot(d,n)));
+      vec2 on=vec2(dot(ah,r),dot(an,t))/size*${(1-2*rim).toFixed(4)};
       looks[k]=on; pages[k]=block+cells[k];
     }
   `
@@ -259,10 +261,10 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   const read = `
   vec4 mark=vec4(0.),leaves=vec4(0.);
   for(int i=0;i<3;i++){
-    if(max(abs(looks[i].x),abs(looks[i].y))>.99)continue;
+    float inside=step(max(abs(looks[i].x),abs(looks[i].y)),.99);
     vec2 at=(pages[i]+clamp(looks[i],-${limit},${limit})*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
-    mark+=share[i]*texture2D(card,at);
-    leaves+=share[i]*texture2D(leafSheet,at);
+    mark+=inside*share[i]*texture2D(card,at);
+    leaves+=inside*share[i]*texture2D(leafSheet,at);
   }
   float leaf=clamp(leaves.a/max(mark.a,.001),0.,1.);
   // A trunk is thinner than a picture's dot: wood stands on slightly less

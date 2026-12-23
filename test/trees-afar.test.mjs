@@ -87,7 +87,7 @@ test('the card is drawn by the painted shader, which still holds what is changed
   assert.ok(views.sheet.textures.every(t => !t.generateMipmaps),'mipmaps stay off until the last picture')
   const m = views.material('Test',{place:''})
   assert.ok(m.fragmentShader.includes('leafSheet') && !m.fragmentShader.includes('vec4 mark=texture2D(card,vCard);'))
-  assert.ok(m.fragmentShader.includes('max(abs(looks[i].x),abs(looks[i].y))>.99'))
+  assert.ok(m.fragmentShader.includes('step(max(abs(looks[i].x),abs(looks[i].y)),.99)'))
   assert.ok(m.fragmentShader.includes('clamp(looks[i],-0.8750,0.8750)'))
   assert.ok(m.fragmentShader.includes('clamp(leaves.a/max(mark.a,.001),0.,1.)'))
   assert.equal(m.defines.DISTANT,undefined)
