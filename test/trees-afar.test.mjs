@@ -88,6 +88,12 @@ test('the pictures are smaller on the light setting and on a device short of mem
   assert.equal(tileOf({low:false,sheets:full}),96)
   assert.equal(tileOf({low:true,sheets:full}),64)
   assert.equal(tileOf({low:true,sheets:short}),32)
+  // A card that holds no sheet over 2048 dots, the least WebGL2 allows.
+  for (const [maxTextureSize,tile] of [[2048,64],[4096,96],[16384,96]]) {
+    const ctx = {...stage,low:false,sheets:full,renderer:{capabilities:{maxTextureSize}}}
+    assert.equal(tileOf(ctx),tile)
+    assert.ok(treeViews(ctx,[study(5,16)]).sheet.width <= maxTextureSize)
+  }
   // Even arbitrary non-half shares land on a whole multiple of their coarsest mip step.
   for (const low of [false,true]) for (const share of [.2,.33,.45,.6,.75,.85,1]) {
     const tile = tileOf({low,sheets:{share:() => share}})

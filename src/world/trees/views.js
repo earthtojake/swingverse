@@ -167,13 +167,14 @@ const shrink = {
 // Dots along a side of one picture: fewer on the light setting, and at the
 // share the device's painted sheets go to the card at (render/budget.js),
 // rounded to a whole multiple of its coarsest mip step so pictures never
-// straddle a mip boundary.
+// straddle a mip boundary. No more than the card can hold in one sheet.
 export const NAME = 'Trees from afar'
 // The smaller copies of the sheets stop while a picture is still eight dots
 // wide: past that neighbours run into each other.
 export const levels = tile => Math.max(0,Math.floor(Math.log2(Math.max(8,tile)/8)))
 export const tileOf = ctx => {
-  const raw = Math.max(8,Math.round((ctx.low ? 64 : 96)*(ctx.sheets?.share(NAME) ?? 1)))
+  const most = Math.floor((ctx.renderer?.capabilities?.maxTextureSize ?? 4096)/(NET*ROWS))
+  const raw = Math.max(8,Math.min(most,Math.round((ctx.low ? 64 : 96)*(ctx.sheets?.share(NAME) ?? 1))))
   const step = 1 << levels(raw)
   return Math.max(8,Math.round(raw/step)*step)
 }
