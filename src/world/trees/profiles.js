@@ -1,4 +1,4 @@
-import { BufferAttribute, CanvasTexture, DynamicDrawUsage, Vector4 } from 'three'
+import { BufferAttribute, CanvasTexture, Vector4 } from 'three'
 import { Batch } from '../batch.js'
 import { walkY } from '../street/map.js'
 
@@ -172,22 +172,8 @@ export function distant(ctx,models,trees,palette,shadowCount) {
     finish:transition('profileRange',false)+(ctx.crossing===true ? waterfront : '')
   })
   mesh.material.fragmentShader = 'varying float profileRange;\n'+mesh.material.fragmentShader
-  const g = mesh.geometry, index = g.index.setUsage(DynamicDrawUsage)
-  g.setAttribute('reach',new BufferAttribute(range,1))
+  mesh.geometry.setAttribute('reach',new BufferAttribute(range,1))
   // The core still casts its full branching shadows during the bake.
-  g.setDrawRange(0,shadowCount*18)
-  const all = index.array.slice()
-  return visible=>{
-    let n = 0
-    for (const tree of visible) {
-      const start = tree.index*18
-      for (let j=start;j<start+18;j++) index.array[n++] = all[j]
-    }
-    g.setDrawRange(0,n)
-    index.clearUpdateRanges()
-    if (n) {
-      index.addUpdateRange(0,n)
-      index.needsUpdate = true
-    }
-  }
+  mesh.geometry.setDrawRange(0,shadowCount*18)
+  return mesh
 }

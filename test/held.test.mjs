@@ -198,3 +198,21 @@ test('only the calls that make and delete are wrapped, once a context, and a los
   held(bare)
   assert.equal(bare.texStorage3D,undefined)
 })
+
+test('generateMipmap counts generated levels on texImage2D render targets up to TEXTURE_MAX_LEVEL',()=>{
+  const gl=context(),MAX_LEVEL=0x813D
+  for(const name of ['texParameteri','generateMipmap'])gl[name]=function(...a){(gl.reached[name]??=[]).push(a);return name}
+  const read=held(gl),rt={}
+  gl.bindTexture(FLAT,rt)
+  gl.texImage2D(FLAT,0,RGBA8,64,64,0,RGBA,BYTE,null)
+  assert.equal(read().textures,64*64*4)
+  gl.texParameteri(FLAT,MAX_LEVEL,3)
+  gl.generateMipmap(FLAT)
+  // Levels 0..3: 64^2 + 32^2 + 16^2 + 8^2 = 5440 texels * 4 bytes.
+  assert.equal(read().textures,(64*64+32*32+16*16+8*8)*4)
+  // Calling generateMipmap again replaces rather than double-counts.
+  gl.generateMipmap(FLAT)
+  assert.equal(read().textures,(64*64+32*32+16*16+8*8)*4)
+  gl.deleteTexture(rt)
+  assert.equal(read().textures,0)
+})

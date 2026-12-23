@@ -40,8 +40,8 @@ export const KINDS = {
   rail: {of:/^El • /, light:1, full:1},
   // Road, pavement and what is painted on them.
   ground: {of:/^(Repair seams|Flagstones|Sidewalk • )/, light:1, full:1},
-  // Twigs, bark and the trees' elevations.
-  trees: {of:/twig studies|shedding bark|trees • elevations|park plants/, light:1, full:1},
+  // Twigs, bark, and the trees' elevations and pictures from afar.
+  trees: {of:/twig studies|shedding bark|trees • elevations|^Trees from afar|park plants/, light:1, full:1},
   // The lit screens of Times Square.
   screens: {of:/^Times Square screens /, light:1, full:1},
   // Every other painted sheet: shopfronts, signs, rooms, ironwork, posters.

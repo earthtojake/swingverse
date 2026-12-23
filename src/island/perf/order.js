@@ -9,8 +9,9 @@ import {Box3} from 'three'
 
 // What lies under everything else, after it: the land and the parks, then
 // the rivers. Not the road: at a crossing it lies level with the walk, which
-// shows there because it is drawn after the road.
-export const UNDER = {land:1,water:2}
+// shows there because it is drawn after the road. The distant trees go before
+// the land and after the city: a street of houses hides most of a wood.
+export const UNDER = {trees:.5,land:1,water:2}
 export function under(object,kind) {
   object?.traverse(o => { if (o.isMesh && !o.material.transparent && o.renderOrder === 0) o.renderOrder = UNDER[kind] })
   return object
