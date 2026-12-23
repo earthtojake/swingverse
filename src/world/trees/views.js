@@ -94,7 +94,8 @@ export function rings(model) {
     for (let k = 0; k+3 < hull.length; k++) {
       const [a,b,c,d] = hull.slice(k,k+4), u = [b[0]-a[0],b[1]-a[1]], v = [d[0]-c[0],d[1]-c[1]]
       const across = u[0]*v[1]-u[1]*v[0]
-      if (across < 1e-9) continue
+      // (the sides of a hull always lean together: one pair at least does meet)
+      if (across <= 0) continue
       const t = ((c[0]-a[0])*v[1]-(c[1]-a[1])*v[0])/across, met = [a[0]+t*u[0],a[1]+t*u[1]], more = turn(b,met,c)
       if (!best || more < best.more) best = {k,met,more}
     }
@@ -333,14 +334,21 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   // a trunk down the card.)
   const limit = (1-1/(tile/(1<<levels(tile)))).toFixed(4)
   // Read before anything else: much of a card is open sky, which only the
-  // cover can tell. Which way the leaves face is read where there are any.
+  // cover can tell. Which way the leaves face is read where there are any, at
+  // a sharpness worked out before the sky is let go: past that a dot's
+  // neighbours may be gone, and the card could not tell how small it is drawn.
   const read = `
   vec4 mark=vec4(0.),leaves=vec4(0.);
+  vec2 spots[3]; float weights[3],sharp[3];
   for(int i=0;i<3;i++){
     vec2 look=looks[i]+vec2(0.,lean[i]*min(rise,0.));
     float inside=step(max(abs(look.x),abs(look.y)),${limit});
     vec2 at=(pages[i]+look*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
-    mark+=inside*share[i]*texture2D(card,at);
+    vec2 dx=dFdx(at)*${(ROWS*side).toFixed(1)},dy=dFdy(at)*${(ROWS*side).toFixed(1)};
+    spots[i]=at;
+    weights[i]=inside*share[i];
+    sharp[i]=.5*log2(max(max(dot(dx,dx),dot(dy,dy)),.0001));
+    mark+=weights[i]*texture2D(card,at);
   }
   // Half way between two pictures one outline gives way to the other. With one
   // cutoff for every dot all of it would change at once, up to a fifth of the
@@ -350,11 +358,7 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   float speck=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
   float enough=cutoff+(speck-.5)*${loose};
   if(mark.a<enough*.6)discard;
-  for(int i=0;i<3;i++){
-    vec2 look=looks[i]+vec2(0.,lean[i]*min(rise,0.));
-    float inside=step(max(abs(look.x),abs(look.y)),${limit});
-    leaves+=inside*share[i]*texture2D(leafSheet,(pages[i]+look*.5+.5)*${(1/(NET*ROWS)).toFixed(6)});
-  }
+  for(int i=0;i<3;i++)leaves+=weights[i]*textureLod(leafSheet,spots[i],sharp[i]);
   float leaf=clamp(leaves.a/max(mark.a,.001),0.,1.);
   // A trunk is thinner than a picture's dot: wood stands on slightly less
   // cover than leaves so it holds together at distance without ghosting.

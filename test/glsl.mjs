@@ -21,7 +21,7 @@ const built = {
   abs:over(Math.abs),floor:over(Math.floor),fract:over(x => x-Math.floor(x)),min:over(Math.min),max:over(Math.max),
   clamp:over(clamp),mix:over((a,b,t) => a+(b-a)*t),step:over((e,x) => +(x >= e)),
   smoothstep:over((a,b,x) => { const t = clamp((x-a)/(b-a),0,1); return t*t*(3-2*t) }),
-  sin:over(Math.sin),cos:over(Math.cos),sqrt:over(Math.sqrt)
+  sin:over(Math.sin),cos:over(Math.cos),sqrt:over(Math.sqrt),log2:over(Math.log2)
 }
 const run = {
   add:(a,b) => each((x,y) => x+y,a,b),

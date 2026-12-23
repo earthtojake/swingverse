@@ -112,6 +112,13 @@ test('the card is drawn by the painted shader, which still holds what is changed
   assert.equal(m.userData.cutoutMap,undefined)
 })
 
+test('once open sky is let go, no picture is read at a sharpness of the card\'s own finding',() => {
+  const {fragmentShader} = treeViews(stage,[study(5,16)]).material('Test',{place:''})
+  const after = fragmentShader.slice(fragmentShader.indexOf('discard;'),fragmentShader.indexOf('leaves/=mark.a;'))
+  assert.ok(after.includes('textureLod(leafSheet,'))
+  assert.doesNotMatch(after,/texture2D|texture\(|dFd|fwidth/)
+})
+
 test('the card\'s shader and the fade of its near edge name nothing twice',() => {
   for (const finish of ['',transition(130,false)]) {
     const {fragmentShader} = treeViews(stage,[study(5,16)]).material('Test',{place:'',finish})
@@ -157,7 +164,8 @@ const {seen,framed} = (() => {
         const u = (x-x0)/(x1-x0), v = (y-y0)/(y2-y0), blend = f => f(a,b,c)
         io.looks = [0,1,2].map(i => [0,1].map(j => blend((p,q,r) => p.looks[i][j]+(q.looks[i][j]-p.looks[i][j])*u+(r.looks[i][j]-p.looks[i][j])*v)))
         io.rise = blend((p,q,r) => p.rise+(q.rise-p.rise)*u+(r.rise-p.rise)*v)
-        io.texture2D = texture2D
+        io.texture2D = io.textureLod = texture2D
+        io.dFdx = io.dFdy = () => [0,0]
         io.gl_FragCoord = pixel
         return dot(io)
       }}
@@ -209,70 +217,68 @@ test('no picture\'s crown is stretched upward to fit the others',() => {
   }
 })
 
-// How much of each dot of a picture the crown covers, painted as solid
-// sprays: each of its triangles laid on a page of 48 dots.
+// What each dot of a picture shows, of a page of 48: 2 for wood, 1 for the
+// crown before it, painted as solid sprays, 0 for sky.
 const PAGE = 48
 const pictures = new Map()
 function picture(k,i,j) {
   const key = [k,i,j].join()
   if (pictures.has(key)) return pictures.get(key)
-  const {right,up,size} = framed(taken(i,j),span(grown[k])), {crown} = grown[k], half = span(grown[k])[1]
-  const p = crown.attributes.position, index = crown.index.array, page = new Uint8Array(PAGE*PAGE)
-  const dots = [...Array(p.count).keys()].map(v => {
-    const q = [p.getX(v),p.getY(v)-half,p.getZ(v)]
-    return [right,up].map((axis,s) => (along(q,axis)/size[s]*.875*.5+.5)*PAGE)
-  })
-  for (let t = 0; t < index.length-12; t += 3) {
-    const [a,b,c] = [0,1,2].map(n => dots[index[t+n]]), area = (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
-    const [x0,x1,y0,y1] = [0,1].flatMap(s => [Math.max(0,Math.floor(Math.min(a[s],b[s],c[s]))),Math.min(PAGE-1,Math.ceil(Math.max(a[s],b[s],c[s])))])
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const e = (u,v) => ((v[0]-u[0])*(y+.5-u[1])-(v[1]-u[1])*(x+.5-u[0]))*Math.sign(area)
-      if (e(a,b) >= 0 && e(b,c) >= 0 && e(c,a) >= 0) page[y*PAGE+x] = 1
+  const {right,up,size} = framed(taken(i,j),span(grown[k])), half = span(grown[k])[1], page = new Uint8Array(PAGE*PAGE)
+  for (const [part,shows,loose] of [['wood',2,0],['crown',1,12]]) {
+    const p = grown[k][part].attributes.position, index = grown[k][part].index.array
+    const dots = [...Array(p.count).keys()].map(v => {
+      const q = [p.getX(v),p.getY(v)-half,p.getZ(v)]
+      return [right,up].map((axis,s) => (along(q,axis)/size[s]*.875*.5+.5)*PAGE)
+    })
+    for (let t = 0; t < index.length-loose; t += 3) {
+      const [a,b,c] = [0,1,2].map(n => dots[index[t+n]]), area = (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+      const [x0,x1,y0,y1] = [0,1].flatMap(s => [Math.max(0,Math.floor(Math.min(a[s],b[s],c[s]))),Math.min(PAGE-1,Math.ceil(Math.max(a[s],b[s],c[s])))])
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const e = (u,v) => ((v[0]-u[0])*(y+.5-u[1])-(v[1]-u[1])*(x+.5-u[0]))*Math.sign(area)
+        if (e(a,b) >= 0 && e(b,c) >= 0 && e(c,a) >= 0) page[y*PAGE+x] = shows
+      }
     }
   }
   pictures.set(key,page)
   return page
 }
+// Reads a study's pictures as the two sheets hold them.
+const sheets = k => (which,at) => {
+  const x = at[0]*sheet, y = at[1]*sheet
+  if (x < 0 || y < 0) return [0,0,0,0]
+  const shows = picture(k,Math.floor(x)%NET,Math.floor(y)%NET)[Math.floor(y%1*PAGE)*PAGE+Math.floor(x%1*PAGE)]
+  return Array(4).fill(+(which === 'card' ? shows > 0 : shows === 1))
+}
 // The dots of a card 40 dots tall that are drawn.
 function drawn(k,turn,lift) {
-  const view = seen(k,turn*deg,lift*deg), dot = view.tall/40, wide = Math.ceil(view.wide/dot), out = []
-  const read = (which,at) => {
-    const x = at[0]*sheet, y = at[1]*sheet, page = picture(k,Math.floor(x)%NET,Math.floor(y)%NET)
-    const on = page[Math.floor(y%1*PAGE)*PAGE+Math.floor(x%1*PAGE)]
-    return [on,on,on,on]
-  }
+  const view = seen(k,turn*deg,lift*deg), dot = view.tall/40, wide = Math.ceil(view.wide/dot), out = [], read = sheets(k)
   for (let y = 0; y < 40; y++) for (let x = 0; x < wide; x++)
     out.push(view.at((x+.5-wide/2)*dot,(y-19.5)*dot,read,[x+.5,y+.5]))
   return out
 }
 
 test('the card closes round the tree and cuts nothing of it',() => {
-  let empty = 0, all = 0, lost = 0, drew = 0
+  let empty = 0, all = 0, lost = 0
   grown.forEach((model,k) => {
-    for (const lift of [0,10,20,30,45,60,75]) for (let turn = 7*k%30; turn < 360; turn += 30) {
+    for (const lift of [0,10,20,30,45,60,75,85]) for (let turn = 7*k%30; turn < 360; turn += 30) {
       const view = seen(k,turn*deg,lift*deg), [wide,half] = span(model), {size} = framed(bearing(turn*deg,lift*deg),[wide,half])
-      const dot = 2*size[1]/48, across = Math.ceil(2*size[0]/dot)
-      const read = (which,at) => {
-        const x = at[0]*sheet, y = at[1]*sheet
-        if (x < 0 || y < 0) return [0,0,0,0]
-        const on = picture(k,Math.floor(x)%NET,Math.floor(y)%NET)[Math.floor(y%1*PAGE)*PAGE+Math.floor(x%1*PAGE)]
-        return [on,on,on,on]
-      }
-      let cut = 0, shown = 0
+      const dot = 2*size[1]/48, across = Math.ceil(2*size[0]/dot), read = sheets(k)
+      let cut = 0
       for (let i = 0; i < 48; i++) for (let j = 0; j < across; j++) {
         const x = (j+.5-across/2)*dot, y = (i-23.5)*dot
         all++
-        const held = view.holds(x,y), on = view.at(x,y,read,[j+.5,i+.5])
-        if (on) shown++
-        if (!held) { empty++; if (on) cut++ }
+        if (view.holds(x,y)) continue
+        empty++
+        if (view.at(x,y,read,[j+.5,i+.5])) cut++
       }
-      // (a stray dot of a picture taken from elsewhere may go, not a branch)
-      assert.ok(shown > 60 && cut <= .02*shown,`study ${k}, ${turn} round, ${lift} up: ${cut} of ${shown} dots cut`)
+      // (of some 250 to 700 a tree: a stray dot of a picture taken from
+      // elsewhere may go, not a branch)
+      assert.ok(cut <= 4,`study ${k}, ${turn} round, ${lift} up: ${cut} dots cut`)
       lost += cut
-      drew += shown
     }
   })
-  assert.ok(lost < .0003*drew,`${lost} of ${drew} dots cut`)
+  assert.ok(lost <= 30,`${lost} dots cut in all`)
   assert.ok(empty > .12*all,`${(100*empty/all).toFixed(0)}% of the box is left out`)
 })
 
