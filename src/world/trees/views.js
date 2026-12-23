@@ -269,7 +269,7 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   float leaf=clamp(leaves.a/max(mark.a,.001),0.,1.);
   // A trunk is thinner than a picture's dot: wood stands on slightly less
   // cover than leaves so it holds together at distance without ghosting.
-  if(mark.a<mix(cutoff*.75,cutoff,leaf))discard;
+  if(mark.a<mix(cutoff*.6,cutoff,leaf))discard;
   leaves/=mark.a;
   mark.rgb*=${range.toFixed(1)}/mark.a;
   vec3 told=leaves.xyz*2.-1.;
@@ -280,7 +280,7 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   }
   // options: as ctx.material's, its bend run after the card is placed.
   function material(name,{place,declare:own = '',bend = '',finish = ''}) {
-    const m = ctx.material({name,map:colour,aerial:ctx.aerial,alphaTest:.34,bendDecl:own+declare,bend:vertex(place)+bend,finish,
+    const m = ctx.material({name,map:colour,aerial:ctx.aerial,alphaTest:.5,bendDecl:own+declare,bend:vertex(place)+bend,finish,
       uniforms:{leafSheet:{value:shape},treeSpan:{value:spans.map(([w,h]) => new Vector2(w,h))}}})
     let s = m.fragmentShader
     s = swap(s,'uniform sampler2D card;',`uniform sampler2D card, leafSheet;
