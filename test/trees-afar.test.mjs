@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {BufferAttribute,BufferGeometry,MeshBasicMaterial,Vector3} from 'three'
+import {grow} from '../src/world/trees.js'
+import {studies} from '../src/world/trees/specimens.js'
+import {transition} from '../src/world/trees/profiles.js'
 import {NET,NAME,ROWS,taken,nearest,span,cards,levels,tileOf,treeViews} from '../src/world/trees/views.js'
 import {sheetBudget} from '../src/render/budget.js'
 import {parks} from '../src/island/park/shapes.js'
@@ -11,6 +14,7 @@ import {features} from '../src/island/park/features.js'
 import {KINDS} from '../src/island/dress/tile.js'
 import {Instances,STRIDE} from '../src/island/dress/common.js'
 import {ground} from '../src/island/park/ground.js'
+import {glsl} from './glsl.mjs'
 
 // The share each picture has of a direction, as one list.
 const shares = d => {
@@ -79,19 +83,176 @@ test('the pictures are smaller on the light setting and on a device short of mem
   }
 })
 
+const wash = readFileSync(new URL('../src/render/wash.frag',import.meta.url),'utf8')
+// What ctx.material keeps of the shaders, without a card to draw with.
+const stage = {low:true,material:({bend,bendDecl,finish,uniforms}) =>
+  ({bend,bendDecl,uniforms,fragmentShader:wash.replace('/* finish */',() => finish),defines:{},userData:{cutoutMap:1}})}
+
 test('the card is drawn by the painted shader, which still holds what is changed in it',() => {
-  const frag = readFileSync(new URL('../src/render/wash.frag',import.meta.url),'utf8')
-  const ctx = {low:true,material:({uniforms}) => ({fragmentShader:frag,uniforms,defines:{},userData:{cutoutMap:1}})}
-  const views = treeViews(ctx,[study(5,16),study(6,18)])
+  const views = treeViews(stage,[study(5,16),study(6,18)])
   assert.equal(views.sheet.width,ROWS*NET*64)
   assert.ok(views.sheet.textures.every(t => !t.generateMipmaps),'mipmaps stay off until the last picture')
   const m = views.material('Test',{place:''})
   assert.ok(m.fragmentShader.includes('leafSheet') && !m.fragmentShader.includes('vec4 mark=texture2D(card,vCard);'))
-  assert.ok(m.fragmentShader.includes('step(max(abs(looks[i].x),abs(looks[i].y)),.99)'))
-  assert.ok(m.fragmentShader.includes('clamp(looks[i],-0.8750,0.8750)'))
-  assert.ok(m.fragmentShader.includes('clamp(leaves.a/max(mark.a,.001),0.,1.)'))
   assert.equal(m.defines.DISTANT,undefined)
   assert.equal(m.userData.cutoutMap,undefined)
+})
+
+test('the card\'s shader and the fade of its near edge name nothing twice',() => {
+  for (const finish of ['',transition(130,false)]) {
+    const {fragmentShader} = treeViews(stage,[study(5,16)]).material('Test',{place:'',finish})
+    glsl('',fragmentShader.slice(fragmentShader.indexOf('void main(){')+12,fragmentShader.lastIndexOf('}')))
+  }
+})
+
+// The sixteen studies as they are grown, and a card of any of them run as the
+// graphics card runs it: `seen` takes a study, a bearing and a lift, and
+// gives what the shader reads and whether it draws, at a place on the card in
+// metres (right and up from the tree's middle).
+const grown = studies(grow,true,true)
+const {seen,framed} = (() => {
+  const views = treeViews(stage,grown), m = views.material('Test',{place:'int kindred=study; vec3 foot=vec3(0.); mat3 turned=mat3(1.);'})
+  const net = m.bendDecl.slice(m.bendDecl.indexOf('const float NET')), paint = m.fragmentShader
+  const corner = glsl(net,m.bend)
+  const dot = glsl('',paint.slice(paint.indexOf('vec4 mark=vec4(0.)'),paint.indexOf('discard;')+8))
+  const frame = glsl(net,'framed(n,half_,right,up,size);')
+  const given = {treeSpan:m.uniforms.treeSpan.value.map(v => [v.x,v.y]),treeHeart:m.uniforms.treeHeart?.value}
+  return {
+    framed(n,half_) { const io = {n,half_}; frame(io); return io },
+    seen(k,turn,lift) {
+      const d = bearing(turn,lift), [,half] = views.spans[k], corners = []
+      for (let id = 0; id < 4; id++) {
+        const io = {...given,study:k,gl_VertexID:id,cameraPosition:[d[0]*1e5,d[1]*1e5+half,d[2]*1e5],looks:[],pages:[],lean:[]}
+        corner(io)
+        corners.push(io)
+      }
+      const [a,b,c] = corners, {right,up} = framed(d,views.spans[k])
+      const [wide,tall] = [b,c].map(o => Math.hypot(...a.wp.map((x,i) => x-o.wp[i])))
+      const io = {...a,cutoff:.5,card:'card',leafSheet:'leaves'}
+      return {d,right,up,wide,tall,pages:a.pages,share:a.share,at(x,y,texture2D,pixel = [.5,.5]) {
+        const u = x/wide+.5, v = y/tall+.5, blend = f => f(a,b,c)
+        io.looks = [0,1,2].map(i => [0,1].map(j => blend((p,q,r) => p.looks[i][j]+(q.looks[i][j]-p.looks[i][j])*u+(r.looks[i][j]-p.looks[i][j])*v)))
+        io.rise = blend((p,q,r) => p.rise+(q.rise-p.rise)*u+(r.rise-p.rise)*v)
+        io.texture2D = texture2D
+        io.gl_FragCoord = pixel
+        return dot(io)
+      }}
+    }
+  }
+})()
+const along = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2], deg = Math.PI/180, sheet = NET*ROWS
+// Where the three pictures are read for a dot of the card: in metres on each picture.
+function places(k,view,x,y) {
+  const found = [], half = span(grown[k])
+  view.at(x,y,(which,at) => { if (which === 'card') found.push(at); return [0,0,0,1] })
+  return found.map((at,i) => {
+    const page = view.pages[i], n = taken(page[0]%NET,page[1]%NET), f = framed(n,half)
+    return {n,...f,share:view.share[i],on:[0,1].map(j => ((at[j]*sheet-page[j])*2-1)/.875*f.size[j])}
+  })
+}
+
+test('from all sides the three pictures show the trunk in one place, down to its foot',() => {
+  grown.forEach((model,k) => {
+    const [,half] = span(model)
+    for (const lift of [0,10,20,30,40,45]) for (let turn = 0; turn < 360; turn += 11.25) {
+      const view = seen(k,turn*deg,lift*deg)
+      for (const height of [0,model.fork/2,model.fork]) {
+        const point = [0,height-half,0]
+        for (const {n,right,up,share,on} of places(k,view,along(point,view.right),along(point,view.up))) {
+          if (share < .02) continue
+          const off = Math.hypot(on[0]-along(point,right),on[1]-along(point,up))/(2*half)
+          assert.ok(off < .003,`study ${k}, ${turn} round, ${lift} up, ${height.toFixed(1)} m: off by ${(100*off).toFixed(1)}% of its height in ${n.map(x => x.toFixed(2))}`)
+        }
+      }
+    }
+  })
+})
+
+test('no picture\'s crown is stretched upward to fit the others',() => {
+  for (const k of [0,5,13]) for (const lift of [0,15,30,45,60]) for (let turn = 0; turn < 360; turn += 11.25) {
+    const view = seen(k,turn*deg,lift*deg), half = span(grown[k])[1], top = .8*half*Math.cos(lift*deg)
+    const low = places(k,view,0,.6*top), high = places(k,view,0,top)
+    high.forEach((p,i) => {
+      const scale = (p.on[1]-low[i].on[1])/(.4*top)
+      assert.ok(p.share < .02 || scale > .8 && scale < 1.2,`study ${k}, ${turn} round, ${lift} up: ${scale.toFixed(2)}`)
+    })
+  }
+})
+
+// How much of each dot of a picture the crown covers, painted as solid
+// sprays: each of its triangles laid on a page of 48 dots.
+const PAGE = 48
+const pictures = new Map()
+function picture(k,i,j) {
+  const key = [k,i,j].join()
+  if (pictures.has(key)) return pictures.get(key)
+  const {right,up,size} = framed(taken(i,j),span(grown[k])), {crown} = grown[k], half = span(grown[k])[1]
+  const p = crown.attributes.position, index = crown.index.array, page = new Uint8Array(PAGE*PAGE)
+  const dots = [...Array(p.count).keys()].map(v => {
+    const q = [p.getX(v),p.getY(v)-half,p.getZ(v)]
+    return [right,up].map((axis,s) => (along(q,axis)/size[s]*.875*.5+.5)*PAGE)
+  })
+  for (let t = 0; t < index.length-12; t += 3) {
+    const [a,b,c] = [0,1,2].map(n => dots[index[t+n]]), area = (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+    const [x0,x1,y0,y1] = [0,1].flatMap(s => [Math.max(0,Math.floor(Math.min(a[s],b[s],c[s]))),Math.min(PAGE-1,Math.ceil(Math.max(a[s],b[s],c[s])))])
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const e = (u,v) => ((v[0]-u[0])*(y+.5-u[1])-(v[1]-u[1])*(x+.5-u[0]))*Math.sign(area)
+      if (e(a,b) >= 0 && e(b,c) >= 0 && e(c,a) >= 0) page[y*PAGE+x] = 1
+    }
+  }
+  pictures.set(key,page)
+  return page
+}
+// The dots of a card 40 dots tall that are drawn.
+function drawn(k,turn,lift) {
+  const view = seen(k,turn*deg,lift*deg), dot = view.tall/40, wide = Math.ceil(view.wide/dot), out = []
+  const read = (which,at) => {
+    const x = at[0]*sheet, y = at[1]*sheet, page = picture(k,Math.floor(x)%NET,Math.floor(y)%NET)
+    const on = page[Math.floor(y%1*PAGE)*PAGE+Math.floor(x%1*PAGE)]
+    return [on,on,on,on]
+  }
+  for (let y = 0; y < 40; y++) for (let x = 0; x < wide; x++)
+    out.push(view.at((x+.5-wide/2)*dot,(y-19.5)*dot,read,[x+.5,y+.5]))
+  return out
+}
+
+test('walking round any study, its outline passes from one picture to the next without a jump',() => {
+  let parted = 0
+  grown.forEach((model,k) => {
+    for (const lift of [0,15,30,45]) {
+      // Where the picture shown most, or the one that holds half, changes.
+      const state = turn => { const l = nearest(...bearing(turn*deg,lift*deg)).filter(p => p[2] > .5); return l.length ? l[0].slice(0,2).join() : '' }
+      const turns = []
+      for (let turn = 11.25*(k%4)+.013, was = state(turn), end = turn+90; turn < end && turns.length < 2; turn += .02) {
+        const now = state(turn)
+        if (now !== was) turns.push(turn-.01)
+        was = now
+      }
+      for (const turn of turns) {
+        const [far,a,b,past] = [-6,-.02,.02,6].map(by => drawn(k,turn+by,lift)), all = b.filter(Boolean).length
+        const changed = (u,v) => u.filter((on,i) => on !== v[i]).length/all
+        parted = Math.max(parted,changed(far,past))
+        assert.ok(all > 60,`study ${k} is drawn`)
+        assert.ok(changed(a,b) < .02,`study ${k}, ${turn.toFixed(2)} round, ${lift} up: ${(100*changed(a,b)).toFixed(1)}% at once`)
+      }
+    }
+  })
+  assert.ok(parted > .1,'the pictures do differ')
+})
+
+test('a card that fades in keeps its share of thick and thin dots alike',() => {
+  // The stipple of the fade and that of the outline must not follow each other.
+  const fade = transition(130,false)
+  assert.ok(fade.includes('vec2(.385,.713)'))
+  const kept = []
+  const view = seen(0,.3,.2)
+  for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) {
+    if ((x*.385+y*.713)%1 >= .25) continue
+    // A dot half covered: about half of them stand.
+    kept.push(view.at(0,0,() => [.5,.5,.5,.5],[x+.5,y+.5]))
+  }
+  const share = kept.filter(Boolean).length/kept.length
+  assert.ok(share > .4 && share < .6,share.toFixed(2))
 })
 
 test('the parks\' woods seen from afar match dressParks on both tiers, including Mall elms',() => {
