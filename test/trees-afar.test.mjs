@@ -119,6 +119,23 @@ test('once open sky is let go, no picture is read at a sharpness of the card\'s 
   assert.doesNotMatch(after,/texture2D|texture\(|dFd|fwidth/)
 })
 
+test('the leaf pictures are read as sharp as the card is drawn: one step softer each time it halves',() => {
+  for (const low of [true,false]) {
+    const views = treeViews({...stage,low},[study(5,16)]), wide = views.sheet.width
+    const paint = views.material('Test',{place:''}).fragmentShader
+    const dot = glsl('',paint.slice(paint.indexOf('vec4 mark=vec4(0.)'),paint.indexOf('leaves/=mark.a;')))
+    // Dots of the sheet to a dot of the screen, along each of its sides.
+    for (const [across,down,step] of [[1,1,0],[2,2,1],[4,1,2],[1,8,3],[.5,.5,-1]]) {
+      const told = []
+      dot({looks:[[0,0],[0,0],[0,0]],lean:[0,0,0],rise:0,pages:[[0,0],[1,1],[1,0]],share:[.5,.3,.2,1],cutoff:.5,gl_FragCoord:[.5,.5],
+        card:'card',leafSheet:'leaves',dFdx:() => [across/wide,0],dFdy:() => [0,down/wide],
+        texture2D:() => [1,1,1,1],textureLod:(which,at,level) => { told.push(level); return [1,1,1,1] }})
+      assert.equal(told.length,3)
+      assert.ok(told.every(l => Math.abs(l-step) < .001),`${across} by ${down}: ${told}`)
+    }
+  }
+})
+
 test('the card\'s shader and the fade of its near edge name nothing twice',() => {
   for (const finish of ['',transition(130,false)]) {
     const {fragmentShader} = treeViews(stage,[study(5,16)]).material('Test',{place:'',finish})
