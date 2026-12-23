@@ -168,6 +168,12 @@ test('from all sides the three pictures show the trunk in one place, down to its
   })
 })
 
+test('a tree ends where its pictures end, with no smear under its foot',() => {
+  const view = seen(0,0,0), [,half] = span(grown[0]), solid = () => [1,1,1,1]
+  assert.equal(view.at(0,-.99*half,solid),true)
+  assert.equal(view.at(0,-1.012*half,solid),false)
+})
+
 test('no picture\'s crown is stretched upward to fit the others',() => {
   for (const k of [0,5,13]) for (const lift of [0,15,30,45,60]) for (let turn = 0; turn < 360; turn += 11.25) {
     const view = seen(k,turn*deg,lift*deg), half = span(grown[k])[1], top = .8*half*Math.cos(lift*deg)

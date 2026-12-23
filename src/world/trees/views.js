@@ -275,15 +275,17 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
     uniform float treeHeart[${models.length}];
     flat out vec4 share; flat out vec4 turning; flat out vec2 pages[3]; flat out vec3 lean; out vec2 looks[3]; out float rise;
     ${net}`
-  // Half a texel inside the coarsest mip keeps neighbours from bleeding in.
+  // A picture is read up to half a dot of its coarsest copy from its edge: past
+  // that its neighbour bleeds in. (Not held there: that would smear the foot of
+  // a trunk down the card.)
   const limit = (1-1/(tile/(1<<levels(tile)))).toFixed(4)
   // Read before anything else: most of a card is open sky.
   const read = `
   vec4 mark=vec4(0.),leaves=vec4(0.);
   for(int i=0;i<3;i++){
     vec2 look=looks[i]+vec2(0.,lean[i]*min(rise,0.));
-    float inside=step(max(abs(look.x),abs(look.y)),.99);
-    vec2 at=(pages[i]+clamp(look,-${limit},${limit})*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
+    float inside=step(max(abs(look.x),abs(look.y)),${limit});
+    vec2 at=(pages[i]+look*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
     mark+=inside*share[i]*texture2D(card,at);
     leaves+=inside*share[i]*texture2D(leafSheet,at);
   }
