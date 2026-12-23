@@ -13,7 +13,7 @@ export const times=['5','10','20','40','80','more']
 // named by their lower edge (55 is 55 to 60, the game's own step rate),
 // with the city it was in.
 export const rates=['0','10','15','20','25','30','35','40','45','50','55']
-export const cities=['manhattan','sunset']
+export const cities=['manhattan','hongkong','sunset']
 export const rated=30
 // What a page held on the graphics card when that half minute was up (kind
 // `held`): the megabytes of buffers, textures and renderbuffers it had asked

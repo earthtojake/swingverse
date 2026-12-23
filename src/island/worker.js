@@ -2,6 +2,7 @@
 // a tile, regions of the far outlines, or the land. What it makes travels
 // back in the same parcels the district workers use, its arrays moved
 // rather than copied.
+import {slopes} from './hongkong/slopes.js'
 import {packer} from '../world/parcel.js'
 import {pad,folded} from '../render/pad.js'
 import {recorded} from '../render/record.js'
@@ -153,7 +154,7 @@ self.onmessage = async ({data}) => {
       const [{shoreBlocks},{buildFarBlocks}] = await Promise.all([import('./water/shores.js'),import('./farCity.js')])
       // Sorted by square here, so the page need not (perf/chunks.js, chunk);
       // left as built where the page draws them plain.
-      const r = buildFarBlocks(shoreBlocks(),{cell:data.cell,solid:true})
+      const r = buildFarBlocks((slopes.blocks ?? shoreBlocks)(),{cell:data.cell,solid:true})
       if (!data.plain) Object.assign(r,squared(r))
       told(r.walls)
       send(id,r,{ms:performance.now()-began})

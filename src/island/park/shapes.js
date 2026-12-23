@@ -1,9 +1,12 @@
 // The parks as plain shapes: outlines, lakes, paths, the buildings that
 // stand in them, from the generated data module. Worker-safe: the base
 // worker asks only which parks are ours (contains).
-import {Q,data} from './data.js'
+import {Q,data as manhattan} from './data.js'
+import {data as harbour} from '../hongkong/parks-data.js'
+import {hongkong} from '../where.js'
 import {inside,area,centroid} from '../polygon.js'
 
+const data = hongkong ? harbour : manhattan
 const decode = list => {
   const out = new Float32Array(list.length)
   let x = 0, z = 0
@@ -76,8 +79,9 @@ export function parks() {
   }
   for (const [park,kind,width,points] of data.paths) list[park].paths.push({kind,width,points:decode(points)})
   for (const [park,ring] of data.built ?? []) list[park].built.push(decode(ring))
-  const central = list.reduce((a,b) => b.area > a.area ? b : a)
-  central.paths.push(lawnLoop(central))
+  // Hong Kong has no one great park with set pieces of its own.
+  const central = hongkong ? null : list.reduce((a,b) => b.area > a.area ? b : a)
+  central?.paths.push(lawnLoop(central))
   return cache = {list,central,arch:data.arch}
 }
 

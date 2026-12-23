@@ -26,5 +26,9 @@
 // api.STREET. An entry may also carry holes, as landmarks do. The module is
 // loaded by the base worker too (only id, contains and holes are read there): no page globals at its top level. api as for landmarks.
 import {ground as parks} from '../park/ground.js'
+import {hongkong} from '../where.js'
 
-export const grounds = [parks]
+// Hong Kong's come with its own page (../hongkong/grounds.js, fetched by
+// ../index.js), so that no other city carries them. They hold nothing a
+// worker reads.
+export const grounds = hongkong ? [] : [parks]

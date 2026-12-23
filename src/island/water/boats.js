@@ -86,15 +86,18 @@ export function pose(lane,at,speed,phase,t) {
 
 // wakes: a uniform of WAKES vec4s (x, z, heading, speed+100 if lit).
 // ferries(t): the ferries' sailings, lit, whose wakes come first.
-export function boats(ctx,air,wakes = {value:Array.from({length:WAKES},() => new Vector4())},ferries = () => []) {
+// routes, fleet, own: another map's lanes, its boats on them and how it
+// draws the kinds this one has not.
+export function boats(ctx,air,wakes = {value:Array.from({length:WAKES},() => new Vector4())},ferries = () => [],{routes = LANES,fleet = FLEET,own = {}} = {}) {
   const material = ctx.material({name:'Island boats',side:DoubleSide,dynamic:true,aerial:air})
   const kinds = {}
-  for (const [draw] of FLEET) kinds[draw] ??= 0
+  for (const [draw] of fleet) kinds[draw] ??= 0
   const meshes = {}
   for (const kind of Object.keys(kinds)) {
     const b = new Batch()
-    draws[kind](b)
-    const count = FLEET.filter(f => f[0] === kind).length
+    const draw = own[kind] ?? draws[kind]
+    draw(b)
+    const count = fleet.filter(f => f[0] === kind).length
     const mesh = new InstancedMesh(b.geometry(),material,count)
     mesh.name = 'Island boats · '+kind
     mesh.userData.dynamic = true
@@ -102,7 +105,7 @@ export function boats(ctx,air,wakes = {value:Array.from({length:WAKES},() => new
     ctx.scene.add(mesh)
     meshes[kind] = mesh
   }
-  const lanes = Object.fromEntries(Object.entries(LANES).map(([k,l]) => [k,measure(l)]))
+  const lanes = Object.fromEntries(Object.entries(routes).map(([k,l]) => [k,measure(l)]))
   const o = new Object3D()
   const sail = (t,dt,camera) => {
     for (const m of Object.values(meshes)) m.count = 0
@@ -111,8 +114,8 @@ export function boats(ctx,air,wakes = {value:Array.from({length:WAKES},() => new
       if (w === WAKES || camera && Math.hypot(camera.position.x-s.x,camera.position.z-s.z) > 3000) continue
       wakes.value[w++].set(s.x,s.z,s.yaw,Math.hypot(s.vx,s.vz)*s.scale+100)
     }
-    FLEET.forEach(([kind,lane,speed,phase,scale,tow = 0],i) => {
-      const p = pose(LANES[lane],lanes[lane],speed,phase,t-tow/speed)
+    fleet.forEach(([kind,lane,speed,phase,scale,tow = 0],i) => {
+      const p = pose(routes[lane],lanes[lane],speed,phase,t-tow/speed)
       if (camera && Math.hypot(camera.position.x-p.x,camera.position.z-p.z) > 3000) return
       if (w < WAKES) wakes.value[w++].set(p.x,p.z,p.yaw,speed*scale*(kind === 'sloop' ? .5 : 1)+(LIT[kind] ? 100 : 0))
       o.position.set(p.x,WATER+.086*Math.sin(1.34*t+i),p.z)

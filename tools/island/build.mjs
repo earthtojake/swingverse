@@ -1,6 +1,11 @@
 // Turn the downloaded city data into the island's tiles.
 //
 //   ISLAND_DATA=/path/to/raw node tools/island/build.mjs [--out data/island]
+//     [--city tools/hongkong/city.mjs]
+//
+// --city names a module with another city's own facts (its landmark at the
+// origin, its bands, its sources); its data is first put in the shape this
+// reads (tools/hongkong/raw.mjs).
 //
 // Reads what fetch.mjs saved under $ISLAND_DATA/raw, projects it to the
 // game's frame (the Empire State Building at the origin, the avenues along
@@ -12,7 +17,7 @@ import {join,resolve} from 'node:path'
 import {gzipSync,constants} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {frame,tangent,gridBearing} from './project.mjs'
-import {sources,terms} from './sources.mjs'
+import * as manhattan from './sources.mjs'
 import {area,perimeter,centroid,reverse,simplify,clean,inside} from '../../src/island/polygon.js'
 import {encodeTile,encodeFar,encodeBase,TILE,PARTY,VERSION,FACES} from '../../src/island/format.js'
 import {classify,families,hash,SMALL} from '../../src/island/classify.js'
@@ -25,11 +30,14 @@ if (!root || process.argv.includes('--help')) {
 }
 const outArg = process.argv.indexOf('--out')
 const out = resolve(outArg > 0 ? process.argv[outArg+1] : 'data/island')
+const cityArg = process.argv.indexOf('--city')
+const city = cityArg > 0 ? await import(resolve(process.argv[cityArg+1])) : null
+const {sources,terms} = city ?? manhattan
 const raw = join(root,'raw')
 const read = name => JSON.parse(readFileSync(join(raw,name+'.geojson'),'utf8')).features
 const FT = .3048
 // The landmark at the origin, by its building identification number.
-const ORIGIN_BIN = '1015862'
+const ORIGIN_BIN = city?.originBin ?? '1015862'
 const stats = {dropped:{},kept:0}
 const drop = reason => { stats.dropped[reason] = (stats.dropped[reason] || 0)+1 }
 
@@ -45,7 +53,10 @@ if (!anchor) throw new Error('The origin building is missing from the footprints
 const [lon0,lat0] = anchor.geometry.coordinates[0][0][0]
 const plane = tangent(lon0,lat0)
 const flat = ring => ring.flatMap(([lon,lat]) => plane(lon,lat))
-let bearing = gridBearing(buildingFeatures.flatMap(f => f.geometry.coordinates.map(p => flat(p[0]))))
+const square = city?.square
+const measured = square ? buildingFeatures.filter(({geometry:{coordinates:[[[[lon,lat]]]]}}) =>
+  lon > square[0] && lon < square[2] && lat > square[1] && lat < square[3]) : buildingFeatures
+let bearing = gridBearing(measured.flatMap(f => f.geometry.coordinates.map(p => flat(p[0]))))
 if (bearing > Math.PI/4) bearing -= Math.PI/2
 const turned = frame(lon0,lat0,bearing)
 const [cx,cz] = centroid(anchor.geometry.coordinates[0][0].flatMap(([lon,lat]) => turned(lon,lat)))
@@ -60,15 +71,17 @@ console.log('grid bearing',(bearing*180/Math.PI).toFixed(2),'degrees east of nor
 // 2. The land: the largest polygon of the borough is the island itself.
 const polygons = shore[0].geometry.coordinates.map(p => p.map(ring))
 polygons.sort((a,b) => Math.abs(area(b[0]))-Math.abs(area(a[0])))
-const island = polygons[0].map((r,k) => {
+const outline = polygon => polygon.map((r,k) => {
   const s = clean(simplify(r,1.2),.5,.01)
   return (area(s) > 0) === (k === 0) ? s : reverse(s)
 })
-const onLand = (x,z) => inside(island,x,z)
+// Another city may stand on several shores.
+const lands = (city ? polygons : polygons.slice(0,1)).map(outline), island = lands[0]
+const onLand = (x,z) => lands.some(rings => inside(rings,x,z))
 let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
-for (let i = 0; i < island[0].length; i += 2) {
-  x0 = Math.min(x0,island[0][i]); x1 = Math.max(x1,island[0][i])
-  z0 = Math.min(z0,island[0][i+1]); z1 = Math.max(z1,island[0][i+1])
+for (const [r] of lands) for (let i = 0; i < r.length; i += 2) {
+  x0 = Math.min(x0,r[i]); x1 = Math.max(x1,r[i])
+  z0 = Math.min(z0,r[i+1]); z1 = Math.max(z1,r[i+1])
 }
 const middle = [Math.round((x0+x1)/2),Math.round((z0+z1)/2)]
 console.log('island',(x1-x0).toFixed(0),'by',(z1-z0).toFixed(0),'m, land',(area(island[0])/1e6).toFixed(2),'km²')
@@ -193,7 +206,7 @@ const crossing = name => {
   }
   return count ? sum/count : NaN
 }
-const bands = [['Financial District',-Infinity],['Tribeca, SoHo and Chinatown',crossing('CHAMBERS ST')],
+const bands = city?.bands ?? [['Financial District',-Infinity],['Tribeca, SoHo and Chinatown',crossing('CHAMBERS ST')],
   ['Village and Lower East Side',crossing('HOUSTON ST')],['Chelsea to Gramercy',crossing('14 ST')],
   ['Midtown',crossing('34 ST')],['Upper East and West Side',crossing('59 ST')],['Harlem',crossing('110 ST')],
   ['Washington Heights and Inwood',crossing('155 ST')]].map(([name,from]) => ({name,from:Math.round(from)}))
@@ -215,7 +228,7 @@ for (const f of streetFeatures) {
 }
 
 // 9. The base: the land, then parks of 2000 m² or more.
-const base = [{kind:0,rings:island}]
+const base = lands.map(rings => ({kind:0,rings}))
 let parkCount = 0
 for (const f of parkFeatures) {
   const g = f.properties.typecategory
@@ -426,14 +439,14 @@ const origin = buildings.find(b => b.flags & 1)
 const index = {
   format:VERSION,tile:TILE,
   frame:{origin:[lon0,lat0],bearing:+(bearing*180/Math.PI).toFixed(3),shift:[+cx.toFixed(3),+cz.toFixed(3)],
-    note:'x up the avenues, z toward the East River, metres; the origin is the centre of the Empire State Building'},
+    note:city?.note ?? 'x up the avenues, z toward the East River, metres; the origin is the centre of the Empire State Building'},
   grid:{i0,j0,cols,rows},
   bounds:[x0,z0,x1,z1].map(Math.round),
   origin:{height:+origin.height.toFixed(1),id:origin.id},
   bands,families,
   files:{far:farFile,base:baseFile},
   tiles:entries,
-  sources:sources.map(s => ({dataset:s.title,agency:s.agency,page:log[s.name]?.page,fetched:log[s.name]?.fetched,
+  sources:sources.map(s => ({dataset:s.title,agency:s.agency,page:s.page ?? log[s.name]?.page,fetched:log[s.name]?.fetched,
     rows:log[s.name]?.rows})),
   terms,
   counts:{buildings:buildings.length,far:far.length,streets:streets.length,parks:parkCount}

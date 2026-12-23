@@ -3,6 +3,7 @@
 // shader draws (the same lit rooms as the rest of the city), cornice,
 // parapet, setbacks and what stands on the roof. Rules only: nothing here
 // knows any one building.
+import {hongkong} from './where.js'
 import {WALKUP,PREWAR,SETBACK,MODERN,SUPERTALL,LOFT,CIVIC,HOUSING,SMALL} from './classify.js'
 import {skin} from './facade/curtain.js'
 
@@ -23,7 +24,7 @@ export const openings = {
 // district of world/uptown/plan.js) rather than grey. A few pale creams,
 // taupes and a lavender stay: in shade and at night they read violet, where
 // a buff would read grey.
-const walls = {
+const manhattan = {
   [WALKUP]: [0x934a43,0xa45453,0x8d4756,0x7e4b45,0xac6954,0x8a5a4c,0xc8a48a,0xcd7e63,0x765469,0xba8a60,
     0x6e3b3a,0xd2b48c,0x5e5a6e,0x9c7c5c,0xb5664e,0x83606f,0xc9a36b,0x4f5a66],
   [PREWAR]: [0xb78562,0xc19073,0xab886d,0xe0ab78,0xb58065,0x9e8277,0xcd7e63,0xc99c7a,0x955944,0xc79766,
@@ -37,8 +38,24 @@ const walls = {
   [HOUSING]: [0x97505a,0x934a43,0xa45453,0xab7f62,0x8d4756,0xb7a08a,0x7a6a72,0xc08a6a],
   [SMALL]: [0x8a7476,0x735565,0x917575]
 }
-// Common brick for the lot-line walls: the walk-ups' own reds.
-const commons = [0x934a43,0xa45453,0x8d4756,0x7e4b45,0x6e3b3a,0xb5664e]
+// Hong Kong's: the old tenements' washed plaster in mint, rose, cream and
+// sky, estates in pale bands, tile the colour of sand, and towers of teal,
+// jade and gold glass.
+const harbourside = {
+  [WALKUP]: [0x8fc0a4,0xd99a94,0xe6cf9c,0x7fb0c4,0xc9b48e,0xe0a878,0xa9c69a,0xd0868a,0x6fa79c,0xefe0bc,0xb59bc0,0xd8b25c,0xbfd2cc,0xc77a62],
+  [PREWAR]: [0xe0c894,0x86bfa8,0xd8928c,0x79a9bd,0xead9b4,0xc8a27a,0x9fbf8e,0xb98f9e,0x5f9c98,0xe3b06a,0xcfc4b2,0xd07a66],
+  [SETBACK]: [0xd9c49c,0xb7c9bd,0xc79a78,0x8fb2b4,0xe0b48e],
+  [MODERN]: [0x2f7f80,0x3f6f9a,0x4aa08c,0xb98a4a,0x8a5a78,0x5a7fa8,0x2d5f74,0xc07a5e,0x6f8fa0],
+  [SUPERTALL]: [0x3f88a0,0x5a8fb0,0x4f7fa8,0x6fa3b0],
+  [LOFT]: [0xa9b7a0,0xc7a884,0x8d9aa4,0xd2b98a,0x9a7f74,0x7fa39a],
+  [CIVIC]: [0xe2cfa6,0xd0946c,0xc9b7a4,0xb86a52],
+  [HOUSING]: [0xe4cdb0,0xd6a6a0,0xa8c8bc,0xe8bf86,0x9dbdd0,0xcdb0c4,0xd98a72,0xf0e2c6,0xb8cf9c],
+  [SMALL]: [0x7fa39a,0xb98a72,0x8a8fa0]
+}
+const walls = hongkong ? harbourside : manhattan
+// Common brick for the lot-line walls: the walk-ups' own reds. In Hong
+// Kong bare plaster, weathered.
+const commons = hongkong ? [0xa8a494,0x97a39a,0xb09a8a,0x8f9aa0,0xb8a88a,0x9c8f8a] : [0x934a43,0xa45453,0x8d4756,0x7e4b45,0x6e3b3a,0xb5664e]
 const roofs = [0x61525e,0x58566c,0x716371,0x595565,0x725665,0x635e74]
 // Transmitted colour and silvering for curtain walls.
 const coats = [[1.36,.917,.979,.087],[.67,1.229,1.364,.139],[.665,1.363,1.071,.082],[.819,.878,1.191,-.096],
@@ -125,7 +142,7 @@ export function style(b,band=4) {
   // Fronts in another material than the window type's own: limestone and
   // brownstone among the brick houses, brick among the stone hotels.
   const cut = rnd()
-  const face = f === SMALL ? (grown ? 'brick' : 'paint') : type === 'home' && f === PREWAR && cut < .3 ? 'stone' :
+  const face = hongkong && kind === 'brick' && f !== SMALL ? (cut < .5 ? 'sand' : 'paint') : f === SMALL ? (grown ? 'brick' : 'paint') : type === 'home' && f === PREWAR && cut < .3 ? 'stone' :
     type === 'home' && cut < .12 ? 'sand' : type === 'suite' && cut < .4 ? 'brick' :
     type === 'deco' && cut < .3 ? 'brick' : kind
   // Curtain walls in a dozen skins (facade/curtain.js).

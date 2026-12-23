@@ -284,7 +284,7 @@ export default defineConfig(({command,mode})=>{
       // The island map's tiles, made by tools/island from open city data.
       name:'island',
       writeBundle({dir:out}){
-        if(existsSync('data/island/index.json'))cpSync('data/island',out+'/island',{recursive:true,filter:src=>!src.endsWith('.md')&&!src.endsWith('centreline.json')&&!src.endsWith('zones.json')})
+        for(const city of ['island','hongkong'])if(existsSync(`data/${city}/index.json`))cpSync('data/'+city,out+'/'+city,{recursive:true,filter:src=>!src.endsWith('.md')&&!src.endsWith('centreline.json')&&!src.endsWith('zones.json')})
       }
     },{
       name:'scene-blocks',

@@ -546,11 +546,10 @@ export function buildFar(far,grid,bands,[i0,i1,j0,j1]) {
 // The land at street level with its quay down to the water, and the parks.
 export function buildBase(shapes) {
   const ground = new Layer(), parks = new Layer()
-  const land = shapes.find(s => s.kind === 0)
   // Under the roadway's sheet (road/page.js) and wherever it is not: the
   // city's own tar, as its courtyards are (world/street/paving.js).
-  lid(ground,land.rings,STREET,{color:[.29,.282,.322],kind:'asphalt'})
-  for (const ring of land.rings) {
+  for (const land of shapes) if (land.kind === 0) lid(ground,land.rings,STREET,{color:[.29,.282,.322],kind:'asphalt'})
+  for (const ring of shapes.filter(s => s.kind === 0).flatMap(s => s.rings)) {
     const n = ring.length/2
     for (let k = 0; k < n; k++) {
       const ax = ring[2*k], az = ring[2*k+1], bx = ring[2*((k+1)%n)], bz = ring[2*((k+1)%n)+1]

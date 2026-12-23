@@ -104,6 +104,18 @@
   text-transform:uppercase;
   color:#73444b;
 }
+/* Whose survey the map is drawn from, along its foot between the scale and
+   the buttons. */
+.ink-controls .atlas .source {
+  position:absolute;
+  left:150px;
+  right:70px;
+  bottom:8px;
+  font:600 11px/1.25 'Barlow',sans-serif;
+  color:var(--sheet);
+  text-shadow:0 0 3px var(--ink),0 0 3px var(--ink);
+  pointer-events:none;
+}
 /* Where the player may not be moved, the map only shows, and says so. */
 .ink-controls .atlas .how.only {color:var(--ink)}
 @media (max-width:539px), (max-height:500px) {

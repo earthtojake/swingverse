@@ -1020,9 +1020,9 @@ async function start(){
   if(lost)return
   started=true
   // The figures' shadows from fewer triangles, now that loading is over:
-  // in Manhattan, where the city's shade hides most of the difference, and
+  // in the island cities, where the city's shade hides most of the difference, and
   // never in a capture, which must draw the same every time.
-  if(!proof&&mapName==='manhattan')figureShadows.begin()
+  if(!proof&&mapName!=='sunset')figureShadows.begin()
   // From here a shadow bake is small enough to go to the card in one piece
   // again (render/portions.js).
   ctx.portions=false
