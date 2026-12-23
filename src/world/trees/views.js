@@ -13,8 +13,10 @@ import {
 
 // Directions along each side of the net, and studies along each side of the sheet.
 export const NET = 8, ROWS = 4
-// The empty rim of a picture, and how far the paint's range is folded to fit a byte.
-const rim = 1/16, range = 1.6
+// The empty rim of a picture, how far the paint's range is folded to fit a
+// byte, and how far the cutoff differs from dot to dot. (Looser, crowns turn
+// grainy between pictures; tighter, the outline is seen to change.)
+const rim = 1/16, range = 1.6, loose = .2
 
 // Where the net's pictures were taken from, and which three are nearest to
 // a direction. The net is the upper half of an octahedron folded flat and
@@ -60,6 +62,14 @@ export function span(model) {
     tall = Math.max(tall,p.getY(k))
   }
   return [wide*1.01,tall*.505]
+}
+
+// How high the middle of a study's crown stands, from the middle of its height.
+export function heart(model) {
+  const p = model.crown.attributes.position, n = p.count-8
+  let sum = 0
+  for (let k = 0; k < n; k++) sum += p.getY(k)
+  return sum/n-span(model)[1]
 }
 
 const photograph = {
@@ -139,7 +149,7 @@ export const tileOf = ctx => {
 // paintings.
 export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   const {renderer} = ctx, side = NET*tile
-  const spans = models.map(span)
+  const spans = models.map(span), hearts = models.map(heart)
   const sheet = new WebGLRenderTarget(ROWS*side,ROWS*side,{count:2,depthBuffer:false,
     generateMipmaps:false,minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter})
   const [colour,shape] = sheet.textures
@@ -235,25 +245,35 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
     vec2 cell=floor(e),f=e-cell;
     share=vec4(1.-max(f.x,f.y),min(f.x,f.y),abs(f.x-f.y),lengths.y*turned[1].y);
     vec2 cells[3]=vec2[3](cell,cell+1.,cell+(f.x>f.y?vec2(1.,0.):vec2(0.,1.)));
-    vec3 hd=normalize(vec3(d.x,0.,d.z)+vec3(.0001,0.,0.));
-    float top=smoothstep(.65,.95,d.y);
     vec2 block=vec2(kindred%${ROWS},kindred/${ROWS})*NET;
+    // The three pictures differ in where they were taken, so each has to be
+    // told where on the tree a dot of the card lies. Sideways that is the
+    // upright plane through the trunk, which every picture shows in one place
+    // (from almost overhead, where that plane is seen edge on, the picture's
+    // own). Upward it is the picture's own plane through the middle of the
+    // crown: the upright one would draw leaves near and far out into streaks.
+    // But that plane leaves the trunk by its foot, so from the crown's middle
+    // down lean carries it back to the trunk. The two meet there: no seam.
+    vec3 upright=normalize(vec3(d.x,0.,d.z)+vec3(.0001,0.,0.));
+    float overhead=smoothstep(.75,.97,d.y);
+    vec3 middle=vec3(0.,treeHeart[kindred],0.);
+    rise=dot(q-middle,up);
     for(int k=0;k<3;k++){
       vec3 n=taken(cells[k]),r,t; vec2 size;
       framed(n,halfSize,r,t,size);
-      // Meet the vertical plane horizontally so the trunk stays planted across
-      // the three pictures, and the picture's own plane vertically so steeper
-      // views are not stretched out of their silhouette.
-      vec3 pn=normalize(mix(hd,n,top));
-      vec3 ah=q-d*(dot(q,pn)/max(.2,dot(d,pn)));
-      vec3 an=q-d*(dot(q,n)/max(.2,dot(d,n)));
-      vec2 on=vec2(dot(ah,r),dot(an,t))/size*${(1-2*rim).toFixed(4)};
-      looks[k]=on; pages[k]=block+cells[k];
+      vec2 dots=${(1-2*rim).toFixed(4)}/size;
+      vec3 m=normalize(mix(upright,n,overhead));
+      vec3 across=q-d*(dot(q-middle*overhead,m)/max(.2,dot(d,m)));
+      float slant=1./max(.2,dot(d,n));
+      vec3 along=q-d*(dot(q-middle,n)*slant);
+      looks[k]=vec2(dot(across,r),dot(along,t))*dots; pages[k]=block+cells[k];
+      lean[k]=(1.-overhead)*(t.y/max(.1,up.y)-dot(up,t)+dot(d,t)*dot(up,n)*slant)*dots.y;
     }
   `
   const declare = `
     uniform vec2 treeSpan[${models.length}];
-    flat out vec4 share; flat out vec4 turning; flat out vec2 pages[3]; out vec2 looks[3];
+    uniform float treeHeart[${models.length}];
+    flat out vec4 share; flat out vec4 turning; flat out vec2 pages[3]; flat out vec3 lean; out vec2 looks[3]; out float rise;
     ${net}`
   // Half a texel inside the coarsest mip keeps neighbours from bleeding in.
   const limit = (1-1/(tile/(1<<levels(tile)))).toFixed(4)
@@ -261,15 +281,22 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   const read = `
   vec4 mark=vec4(0.),leaves=vec4(0.);
   for(int i=0;i<3;i++){
-    float inside=step(max(abs(looks[i].x),abs(looks[i].y)),.99);
-    vec2 at=(pages[i]+clamp(looks[i],-${limit},${limit})*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
+    vec2 look=looks[i]+vec2(0.,lean[i]*min(rise,0.));
+    float inside=step(max(abs(look.x),abs(look.y)),.99);
+    vec2 at=(pages[i]+clamp(look,-${limit},${limit})*.5+.5)*${(1/(NET*ROWS)).toFixed(6)};
     mark+=inside*share[i]*texture2D(card,at);
     leaves+=inside*share[i]*texture2D(leafSheet,at);
   }
   float leaf=clamp(leaves.a/max(mark.a,.001),0.,1.);
+  // Half way between two pictures one outline gives way to the other. With one
+  // cutoff for every dot all of it would change at once, up to a fifth of the
+  // crown: a loose stipple lets it change dot by dot over a few degrees. (Not
+  // the stipple of transition() in profiles.js: where a card fades in, that
+  // one would keep only the dots with a low cutoff.)
+  float speck=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
   // A trunk is thinner than a picture's dot: wood stands on slightly less
   // cover than leaves so it holds together at distance without ghosting.
-  if(mark.a<mix(cutoff*.6,cutoff,leaf))discard;
+  if(mark.a<(cutoff+(speck-.5)*${loose})*mix(.6,1.,leaf))discard;
   leaves/=mark.a;
   mark.rgb*=${range.toFixed(1)}/mark.a;
   vec3 told=leaves.xyz*2.-1.;
@@ -281,10 +308,10 @@ export function treeViews(ctx,models,foliage,bark,tile = tileOf(ctx)) {
   // options: as ctx.material's, its bend run after the card is placed.
   function material(name,{place,declare:own = '',bend = '',finish = ''}) {
     const m = ctx.material({name,map:colour,aerial:ctx.aerial,alphaTest:.5,bendDecl:own+declare,bend:vertex(place)+bend,finish,
-      uniforms:{leafSheet:{value:shape},treeSpan:{value:spans.map(([w,h]) => new Vector2(w,h))}}})
+      uniforms:{leafSheet:{value:shape},treeSpan:{value:spans.map(([w,h]) => new Vector2(w,h))},treeHeart:{value:hearts}}})
     let s = m.fragmentShader
     s = swap(s,'uniform sampler2D card;',`uniform sampler2D card, leafSheet;
-flat in vec4 share; flat in vec4 turning; flat in vec2 pages[3]; in vec2 looks[3];`)
+flat in vec4 share; flat in vec4 turning; flat in vec2 pages[3]; flat in vec3 lean; in vec2 looks[3]; in float rise;`)
     s = swap(s,'vec3 N = normalize(vForm);',read)
     s = swap(s,'if(!gl_FrontFacing)N=-N;','')
     s = swap(s,'vec4 mark=texture2D(card,vCard);\n  if(mark.a<cutoff)discard;','')
