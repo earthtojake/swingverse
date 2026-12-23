@@ -18,7 +18,8 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import * as loop from '../src/game/routes/course.js'
-import * as island from '../src/game/routes/manhattan.js'
+import * as manhattan from '../src/game/routes/manhattan.js'
+import * as hongkong from '../src/game/routes/hongkong.js'
 
 const {values:{pilot,json,help,frames,trace,size='960x540',build='out/capture',query='',every:spacing='1',until,at,miss,map='brooklyn'}}=parseArgs({options:{pilot:{type:'string'},miss:{type:'string'},map:{type:'string'},
   query:{type:'string'},every:{type:'string'},until:{type:'string'},at:{type:'string'},
@@ -35,13 +36,14 @@ Flies the race with scripted pilots and checks both finish within the expected t
 --trace N prints position, speed and mode every step from ring N on, and starts --frames there.
 --miss N has the pilot pass ring N wide the first time and come back for it, to
   measure what a miss costs.
---map manhattan flies the island's course instead, from the island's start.
+--map manhattan flies the island's course instead, from the island's start;
+  --map hongkong the harbour's.
 Set CHROME to override Chromium.`)
   process.exit(0)
 }
 // The island's course flies from the island's own start, with its tiles
 // streamed in around the body as it goes.
-const onIsland=map==='manhattan'
+const island={manhattan,hongkong}[map],onIsland=!!island
 const {rings,facing,legs,version,windows}=onIsland?island:loop
 const root=resolve(fileURLToPath(new URL('..',import.meta.url)),build)
 assert(existsSync(join(root,'index.html')),'Run npm run capture first')
@@ -70,7 +72,7 @@ async function fly(name){
     if(!path.startsWith(root+'/')||!existsSync(path))return route.abort()
     return route.fulfill({path,contentType:types[extname(path)]||'application/octet-stream'})
   })
-  await page.goto('http://localhost/?proof'+(onIsland?'&map=manhattan':'')+(query?'&'+query:''))
+  await page.goto('http://localhost/?proof'+(onIsland?'&map='+map:'')+(query?'&'+query:''))
   await page.waitForFunction(()=>window.study)
   const draw=frame=>page.evaluate(f=>study.draw(f),frame)
   // The summit, as the game starts it.
@@ -133,10 +135,11 @@ async function fly(name){
     // along the grid or along the diagonal avenue. Far from its
     // sphere the pilot steers for a point a little ahead on that line, as a
     // player keeps to the open street, and so drifts back off a wall.
-    const along=i>0&&(()=>{
+    // Hong Kong's streets lie at every angle, its spheres always along them.
+    const along=i>0&&(map==='hongkong'||(()=>{
       const a=rings[i-1],k=Math.atan2(Math.abs(ring[2]-a[2]),Math.abs(ring[0]-a[0]))*180/Math.PI
       return k<6||k>84||k>14&&k<22
-    })()
+    })())
     if(onIsland&&along&&!early&&!off&&d>40){
       const a=rings[i-1],sx=ring[0]-a[0],sz=ring[2]-a[2],l=Math.hypot(sx,sz)||1
       const t=Math.max(0,((px-a[0])*sx+(pz-a[2])*sz)/l)+Math.max(30,speed*.8)
@@ -218,6 +221,9 @@ async function fly(name){
       // nearer to it for a while, lets go and leaps on for a new line, as a
       // player would.
       if(onIsland&&(rec.t-moving>1.5||rec.t-under>2||stalled)){tick.grip=k<3?false:true;tick.jump=k===0}
+      // Down in Hong Kong's street under a sphere, it leaps and casts again,
+      // rather than walk on beneath it.
+      if(map==='hongkong'&&aim>0&&rec.mode==='ground'&&ring[1]-py>ring[3]){tick.jump=k===0;tick.grip=k>=3}
       if(onIsland&&rec.t<free){tick.grip=false;tick.jump=false;tick.dive=false;tick.y=rec.t<free-.3?-1:1;tick.dx=0}
       // The island's first sphere hangs in the plain fall off the start
       // plate: both pilots step off as a newcomer does, without swinging,

@@ -228,7 +228,7 @@ test('a flood of invented messages is capped, and old days are swept on the sche
   await sweep(db,now)
   assert.equal(rows().some(r=>r.day==='2026-09-01'),false)
   assert.equal(rows().some(r=>r.day==='2026-09-14'),true)
-  assert.deepEqual([stages.length,families.length,devices.length,times.length,rates.length,cities.length],[6,11,3,6,11,2])
+  assert.deepEqual([stages.length,families.length,devices.length,times.length,rates.length,cities.length],[6,11,3,6,11,3])
 })
 
 test('where Auto chose its start, the rate goes out again with how it started',async()=>{
@@ -501,7 +501,7 @@ test('the worker takes every phase and band, and nothing else, for took and wait
     }
   }
   // Few enough rows a day for a device and family.
-  assert.ok(good.length<500,String(good.length))
+  assert.ok(good.length<750,String(good.length))
   for(const e of good)assert.equal((await vitals(post(page([e])),db,now,1)).status,204,e.join(' '))
   for(const detail of [['took','manhattan 80 city 3'],['took','paris 80 city 5'],['took','manhattan 7 city 5'],['took','manhattan 80 scene 5'],
     ['took','manhattan 80'],['took','manhattan 80 hidden city'],['wait','manhattan city'],['wait','manhattan frame 40'],['wait','sunset city 40 hidden']])
@@ -810,7 +810,7 @@ test('the note that a page is alive carries the band of what it holds, and the p
   const labels=new Set()
   for(const city of cities)for(const stage of reaches)for(const band of lasted)for(const held of ['',...helds.map(edge=>' h'+edge)])
     for(const more of ['',' again',' crowd',' crowd again'])labels.add(city+' '+stage+' '+band+held+more)
-  assert.equal(labels.size,5280)
+  assert.equal(labels.size,7920)
   for(const label of labels)assert.equal((await vitals(post(page([['died',label]])),db,now,1)).status,204,label)
   for(const detail of ['manhattan input 5 h250','manhattan input 5 500','manhattan input 5 again h500','manhattan input h500',
     'manhattan input 5 h500 h500','manhattan input 5 h','manhattan input 5 h500 twice','manhattan input 5  h500','manhattan input 5 crowd h500'])
@@ -882,9 +882,9 @@ test('the Worker counts a device\'s budget by its size and how far it reached, a
   assert.deepEqual(fills,['all','fine','mid','base'])
   // Every size with every reach, in each city, and a budget asked for by hand.
   const labels=cities.flatMap(city=>[...budgets.flatMap(size=>fills.map(far=>city+' '+size+' '+far)),city+' asked'])
-  assert.equal(labels.length,42)
+  assert.equal(labels.length,63)
   for(const label of labels)assert.equal((await vitals(post(page([['budget',label]])),db,now,1)).status,204,label)
-  assert.equal(rows().filter(r=>r.kind==='budget').length,42)
+  assert.equal(rows().filter(r=>r.kind==='budget').length,63)
   assert.equal((await vitals(post(page([['budget','manhattan 400 mid']])),db,now,1)).status,204)
   assert.deepEqual(rows().filter(r=>r.detail==='manhattan 400 mid').map(r=>[r.device,r.gpu,r.kind,r.n]),[['phone','adreno','budget',2]])
   // An older build told its device's class, with the arm of a comparison it was in.
@@ -898,7 +898,7 @@ test('the Worker counts a device\'s budget by its size and how far it reached, a
   const died=new Set()
   for(const city of cities)for(const stage of reaches)for(const band of lasted)for(const held of ['',...helds.map(edge=>' h'+edge)])
     for(const step of ['',' b0',' b1',' b2',' b3',' b4'])for(const more of ['',' again',' crowd',' crowd again'])died.add(city+' '+stage+' '+band+held+step+more)
-  assert.equal(died.size,6*5280)
+  assert.equal(died.size,6*7920)
   for(const label of died)assert.equal((await vitals(post(page([['died',label]])),db,now,1)).status,204,label)
   for(const detail of ['manhattan input 5 b5','manhattan input 5 b','manhattan input 5 b1 b2','manhattan input 5 b1 h500',
     'manhattan input 5 crowd b1','manhattan input 5 again b1','manhattan input b1','manhattan input 5 h500b1','manhattan input 5  b1','manhattan b1 input 5'])
@@ -1068,11 +1068,11 @@ test('an iPhone or iPad counts its screen and its Safari at its first frame, and
   // the lists.
   const {db,rows}=memory()
   const labels=cities.flatMap(city=>[0,...sides].flatMap(short=>[0,...safaris,'app'].map(version=>city+' s'+short+' v'+version)))
-  assert.equal(labels.length,2*19*10)
+  assert.equal(labels.length,3*19*10)
   for(const kind of ['drew','gone'])for(const label of labels)
     assert.equal((await vitals(post(page([[kind,label]])),db,now,1)).status,204,kind+' '+label)
-  assert.equal(rows().filter(r=>r.kind==='drew').length,380)
-  assert.equal(rows().filter(r=>r.kind==='gone').length,380)
+  assert.equal(rows().filter(r=>r.kind==='drew').length,570)
+  assert.equal(rows().filter(r=>r.kind==='gone').length,570)
   for(const short of [390,400,null])for(const text of [agent,'',null,'Version/99.1','Version/26.0'])for(const city of cities)
     assert.equal((await vitals(post(page([['drew',city+' '+side(short)+' '+safari(text)]])),db,now,1)).status,204)
   for(const packet of [...first.drew,...run(budget(iphone),{life:note('sunset frame 0')}).gone])
@@ -1221,7 +1221,7 @@ test('a page tells the heavy thing it is about to do before it begins, and the p
   const labels=new Set()
   for(const city of cities)for(const stage of reaches)for(const band of lasted)for(const held of ['',' h0',' h1500'])for(const step of ['',' b0',' b4'])
     for(const more of ['',' again',' crowd',' crowd again'])for(const last of ['',...acts.map(act=>' '+act),' idle'])labels.add(city+' '+stage+' '+band+held+step+more+last)
-  assert.equal(labels.size,2*6*10*3*3*4*9)
+  assert.equal(labels.size,3*6*10*3*3*4*9)
   for(const label of labels)assert.equal((await vitals(post(page([['died',label]])),db,now,1)).status,204,label)
   assert.equal(rows().filter(r=>r.kind==='died').length,labels.size+1)
   for(const bad of ['manhattan input 5 walk','manhattan input 5 bake','manhattan input 5 Tile','manhattan input 5 tile idle','manhattan input 5 tile tile',

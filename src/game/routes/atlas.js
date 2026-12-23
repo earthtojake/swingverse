@@ -13,13 +13,13 @@
 import './atlas.css'
 import { band, colours } from './minimap.js'
 import { project, unproject, matrix, fit, keep, zoom, pan, named, place, ranks, measureBar, runs, onward, squares, CELL, mapKey, goWords, howWords } from './plot.js'
-import { mapName, cityName } from '../../map.js'
+import { cities, mapName, cityName } from '../../map.js'
 import { perf } from '../../perf.js'
 
 const { paper, ink, cool, ground, river, arrow, roofs } = colours
 const sun = '#ffbd75', green = '#3b5e55', deck = '#8d84ad', rail = '#6f6390'
 // The names, one module for each city, fetched when its map first opens.
-const lists = { manhattan:()=>import('./places/manhattan.js'), sunset:()=>import('./places/sunset.js') }
+const lists = { manhattan:()=>import('./places/manhattan.js'), hongkong:()=>import('./places/hongkong.js'), sunset:()=>import('./places/sunset.js') }
 // Pixels of plan the city gets at most, and on the low graphics tier; the closest view.
 const PLAN = 2.4e6, PLAN_LOW = 1.2e6, CLOSEST = 2
 // The buildings drawn as outlines at most.
@@ -79,6 +79,14 @@ export function atlas({ host, view, race, routes=()=>race, camera, motor, low=fa
       </div>
       <p class="how"></p>`
     host.querySelector('h2').textContent = cityName()
+    // Whose survey the map is drawn from, where its terms ask for it.
+    const source = cities.find(c => c.name === mapName)?.source
+    if (source) {
+      const line = document.createElement('small')
+      line.className = 'source'
+      line.textContent = source
+      host.querySelector('.sheet').append(line)
+    }
     sheet = host.querySelector('.sheet')
     canvas = sheet.querySelector('canvas')
     how = host.querySelector('.how')

@@ -11,15 +11,17 @@ import { invited } from './crowd/rooms.js'
 const key = 'swing-map'
 export const cities = [
   {name:'manhattan',label:'Manhattan'},
+  // Its open data asks to be named with its map.
+  {name:'hongkong',label:'Hong Kong',source:'Map data: Lands Department and Transport Department, HKSAR Government (CSDI)'},
   {name:'sunset',label:'Sunset City'}
 ]
 const names = cities.map(c=>c.name)
 const capture = () => typeof __CAPTURE__ !== 'undefined' && !!__CAPTURE__
 const here = () => typeof location === 'undefined' ? '' : location.search
 const fragment = () => typeof location === 'undefined' ? '' : location.hash
-// The city of a course in a link: its first letters, `#c=1m.` or `#c=1s.`.
-const course = /^#c=1([ms])\./
-export const linkedMap = (hash=fragment()) => ({m:'manhattan',s:'sunset'})[course.exec(hash)?.[1]] ?? null
+// The city of a course in a link: its first letters, `#c=1m.`, `#c=1h.` or `#c=1s.`.
+const course = /^#c=1([mhs])\./
+export const linkedMap = (hash=fragment()) => ({m:'manhattan',h:'hongkong',s:'sunset'})[course.exec(hash)?.[1]] ?? null
 
 export function chosenMap(search=here(),hash=fragment()) {
   try {
@@ -61,5 +63,6 @@ export function chooseMap(name) {
 }
 
 export const mapName = chosenMap()
-export const island = mapName === 'manhattan'
+// The cities streamed from survey data (src/island), rather than drawn whole.
+export const island = mapName !== 'sunset'
 export const cityName = (name=mapName)=>cities.find(c=>c.name === name)?.label ?? ''

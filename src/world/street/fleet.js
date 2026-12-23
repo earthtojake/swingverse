@@ -1,3 +1,4 @@
+import { hongkong } from '../../island/where.js'
 import {
   DoubleSide, DynamicDrawUsage, Frustum, InstancedBufferAttribute,
   InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry,
@@ -36,13 +37,14 @@ export function separate(car,lead,beside) {
     if(a!=='sedan' && b!=='sedan') car.type='sedan'
     else if(canUseCab && (a==='wagon'||b==='wagon'||beside&&car.id%3===0))car.type='taxi'
     else car.type='wagon'
-    if(car.type==='taxi')car.paint=car.id%2 ? 0xfbc52f : 0xffae1a
+    if(car.type==='taxi')car.paint=hongkong ? 0xc92028 : car.id%2 ? 0xfbc52f : 0xffae1a
     else if(type==='taxi')car.paint=bodyColors[(car.id*19)%bodyColors.length]
   }
   respray(car,lead,beside)
 }
 export const enamel = (type,r) => {
   if (type === 'bus') return choose([0xeee2ca,0xd8d8e2,0xdedbd2],r)
+  if (type === 'taxi' && hongkong) return choose([0xd3222a,0xc41d28,0xdb2f2c,0xb81a26],r)
   if (type === 'taxi') return choose([0xffae1a,0xf8bf23,0xec941c,0xfbc52f],r)
   if (type === 'van') return choose([0xd4c6bb,0xf4e4c5,0xb2bfcd,0x436879,0x9a3a45],r)
   return choose(bodyColors,r)

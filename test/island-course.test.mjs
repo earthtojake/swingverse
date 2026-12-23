@@ -67,12 +67,13 @@ test('the island start faces the first sphere',()=>{
 test('only the island turns the course on, and only the island hands over its course',()=>{
   const source=readFileSync(new URL('../src/island/index.js',import.meta.url),'utf8')
   assert.doesNotMatch(source,/ctx\.course\s*=\s*false/)
-  assert.match(source,/import \* as course from '\.\.\/game\/routes\/manhattan\.js'/)
-  assert.match(source,/choose\(course\)/)
+  assert.match(source,/import \* as manhattan from '\.\.\/game\/routes\/manhattan\.js'/)
+  assert.match(source,/import \* as harbourside from '\.\.\/game\/routes\/hongkong\.js'/)
+  assert.match(source,/choose\(hongkong \? harbourside : manhattan\)/)
   // The other city's page never carries the island's course: nothing it
   // loads names it, only the island's own module does.
   const chosen=readFileSync(new URL('../src/game/routes/chosen.js',import.meta.url),'utf8')
-  assert.doesNotMatch(chosen,/manhattan/)
+  assert.doesNotMatch(chosen,/manhattan|hongkong/)
 })
 
 test('the island starts on the plate at the very top of the summit tower',()=>{

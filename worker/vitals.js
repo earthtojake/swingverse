@@ -11,7 +11,7 @@ const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','am
 // A city, one of Apple's screens by its short side in CSS pixels (s0: none
 // of them) and Safari's major version (v0: another; vapp: the user agent
 // named none, as inside another app or another browser on iOS).
-const which=/^(?:manhattan|sunset) s(?:0|320|360|375|390|393|402|414|420|428|430|440|744|768|810|820|834|1024|1032) v(?:0|15|16|17|18|19|26|27|28|app)$/
+const which=/^(?:manhattan|hongkong|sunset) s(?:0|320|360|375|390|393|402|414|420|428|430|440|744|768|810|820|834|1024|1032) v(?:0|15|16|17|18|19|26|27|28|app)$/
 const details={
   stage:/^(?:page|scene|world|frame|input|failed)$/,
   time:/^(?:5|10|20|40|80|more)$/,
@@ -28,25 +28,25 @@ const details={
   // tablet in Manhattan also, for a loss in play: the seconds into play, what
   // was last done on the card, the seconds since the page's last turn to draw
   // and whether Auto was at its lowest.
-  loss:/^(?:open|build|draw|early|play) (?:manhattan|sunset) (?:hidden|back|seen|restored|again)$|^(?:manhattan|sunset) returned$|^at (?:made|sent (?:25|50|75|100)|baked|player|programs|drawn|turned|picture) (?:manhattan|sunset)(?: memory)?$|^in (?:0|5|10|20|30) (?:size|bake|tile|none) (?:0|0\.5|2) (?:bottom|above)$/,
+  loss:/^(?:open|build|draw|early|play) (?:manhattan|hongkong|sunset) (?:hidden|back|seen|restored|again)$|^(?:manhattan|hongkong|sunset) returned$|^at (?:made|sent (?:25|50|75|100)|baked|player|programs|drawn|turned|picture) (?:manhattan|hongkong|sunset)(?: memory)?$|^in (?:0|5|10|20|30) (?:size|bake|tile|none) (?:0|0\.5|2) (?:bottom|above)$/,
   error:/^[\da-f]{8} [\x20-\x7e]{1,80}$/,
   // A page's average frame rate over its first half minute of play, by city.
-  rate:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
+  rate:/^(?:manhattan|hongkong|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
   // The same rate, for a page whose Auto chose where to start, with how.
-  start:/^(?:manhattan|sunset) (?:kept|lower|top) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
+  start:/^(?:manhattan|hongkong|sunset) (?:kept|lower|top) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
   view:/^(?:0|8|16|32|64|128) (?:0|20|40|60|80|cut) (?:0|20|40|60|80) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
   floor:/^(?:0|8|16|32|64|128) (?:0|20|40|60|80|cut) (?:0|20|40|60|80) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
   // The same rate, with the main thread's own milliseconds per frame.
-  busy:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55) (?:0|5|10|20|30|45)$/,
+  busy:/^(?:manhattan|hongkong|sunset) (?:0|10|15|20|25|30|35|40|45|50|55) (?:0|5|10|20|30|45)$/,
   // Where a load's time went, at its first frame: by city and the load's
   // time band, each phase's seconds; or only that it was hidden for part
   // of it. And a page hidden or closed while loading: where, after how long.
-  took:/^(?:manhattan|sunset) (?:5|10|20|40|80|more) (?:(?:download|stage|city|uploads|draws|rest) (?:0|2|5|15|40)|hidden)$/,
-  wait:/^(?:manhattan|sunset) (?:download|stage|city|uploads|draws|rest) (?:5|10|20|40|80|more)$/,
+  took:/^(?:manhattan|hongkong|sunset) (?:5|10|20|40|80|more) (?:(?:download|stage|city|uploads|draws|rest) (?:0|2|5|15|40)|hidden)$/,
+  wait:/^(?:manhattan|hongkong|sunset) (?:download|stage|city|uploads|draws|rest) (?:5|10|20|40|80|more)$/,
   // What a page held on the graphics card after its first half minute of
   // play, by city: the megabytes of buffers, textures and renderbuffers it
   // had asked for, in bands named by their lower edge.
-  held:/^(?:manhattan|sunset) (?:0|200|300|400|500|600|700|800|1000|1500)$/,
+  held:/^(?:manhattan|hongkong|sunset) (?:0|200|300|400|500|600|700|800|1000|1500)$/,
   // A page the browser ended while it was in sight, told by the page that
   // followed it in the tab: its city, the last stage it reached, the
   // seconds since, the band of what it held at its last word where it had
@@ -56,17 +56,17 @@ const details={
   // (src/alive.js, acts), or idle. v and two digits: the release the page
   // was of (src/alive.js, marked). b0 to b4: from pages of before, which
   // were compared by budget on iPhones and iPads.
-  died:/^(?:manhattan|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: h(?:0|200|300|400|500|600|700|800|1000|1500))?(?: b[0-4]| v[0-9a-f]{2})?(?: crowd)?(?: again)?(?: (?:size|tile|light|others|grow|sound|drop|idle))?$/,
+  died:/^(?:manhattan|hongkong|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: h(?:0|200|300|400|500|600|700|800|1000|1500))?(?: b[0-4]| v[0-9a-f]{2})?(?: crowd)?(?: again)?(?: (?:size|tile|light|others|grow|sound|drop|idle))?$/,
   // The budget a page's device gave it, at its first frame, by city: its
   // megabytes, in bands named by their lower edge, and how far into the
   // streamed city that reached (all of it, or the coarsest kind of part
   // held back); or only that the budget was asked for by hand
   // (src/budget.js). From pages of before: the device's class, with -0 to
   // -4 for a page in an arm of the comparison there was.
-  budget:/^(?:manhattan|sunset) (?:(?:0|200|400|800|1600) (?:all|fine|mid|base)|(?:full|light|phone|small|ipad|iphone)(?:-[0-4])?|asked)$/,
+  budget:/^(?:manhattan|hongkong|sunset) (?:(?:0|200|400|800|1600) (?:all|fine|mid|base)|(?:full|light|phone|small|ipad|iphone)(?:-[0-4])?|asked)$/,
   // The corner at which a page's card reads a flat field (src/vitals.js,
   // corner), at its first frame, by city; from an iPhone or iPad with its Safari.
-  corner:/^(?:manhattan|sunset) (?:first|last)(?: v(?:0|15|16|17|18|19|26|27|28|app))?$/,
+  corner:/^(?:manhattan|hongkong|sunset) (?:first|last)(?: v(?:0|15|16|17|18|19|26|27|28|app))?$/,
   // From an iPhone or iPad, to tell which of them and which browsers lose
   // their pages: a page's first frame (drew), and a page the browser ended,
   // told by the page that followed it (gone), each by city, screen and

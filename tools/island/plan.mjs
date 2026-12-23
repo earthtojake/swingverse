@@ -56,11 +56,12 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {fileURLToPath} from 'node:url'
-import {decodeTile} from '../../src/island/format.js'
+import {decodeBase,decodeTile} from '../../src/island/format.js'
 import {bandAt} from '../../src/island/dress/common.js'
 import {STREET,HIGHWAY,PAVEMENT} from '../../src/island/dress/streets.js'
 import {contains,parks} from '../../src/island/park/shapes.js'
 import {crossesPlaza} from '../../src/island/dress/plaza.js'
+import {hongkong} from '../../src/island/where.js'
 import {SHORE} from '../../src/island/water/shore-data.js'
 import {PIERS} from '../../src/island/water/piers-data.js'
 import {phase} from '../../src/world/street/fleet.js'
@@ -204,8 +205,8 @@ export function plan(dir = root) {
     streets:{fields:['a','b','width','class','lanesAB','lanesBA','oneway','yaw','frontLeft','frontRight','points','band','name','dataLanes'],rows:streets},
     junctions:{fields:['x','z','phaseX','phaseZ','streets','yaws','outline'],rows:junctions(nodes,streets)},
     blocks:{fields:['outline','faces'],faceFields:['x','z','yaw','length','face','street'],rows:blocks(nodes,streets)},
-    shore:{fields:['x0','z0','x1','z1'],rows:shore()},
-    piers:{fields:['x','z','length','width','yaw','built'],rows:PIERS.map(p => [p[0],p[1],p[2],p[3],round(p[4]/100),p[5]])},
+    shore:{fields:['x0','z0','x1','z1'],rows:hongkong ? quays(dir,index) : shore()},
+    piers:{fields:['x','z','length','width','yaw','built'],rows:(hongkong ? [] : PIERS).map(p => [p[0],p[1],p[2],p[3],round(p[4]/100),p[5]])},
     parks:{fields:['name','x0','z0','x1','z1'],rows:parks().list.map(p => [p.name,...p.box.map(round)])},
     zones:{fields:['name','ring','cars','taxis','parked','people','phone'],rows:zones(dir)}}
 }
@@ -481,6 +482,17 @@ function area(ring) {
 function zones(dir) {
   try { return JSON.parse(readFileSync(dir+'zones.json','utf8')).rows.map(([name,ring,...rest]) => [name,ring.map(round),...rest]) }
   catch (e) { if (e.code === 'ENOENT') return []; throw e }
+}
+
+// The waterlines of a map with several lands, from the land itself.
+function quays(dir,index) {
+  const rows = []
+  for (const s of decodeBase(Uint8Array.from(gunzipSync(readFileSync(dir+index.files.base))).buffer)) if (s.kind === 0)
+    for (const r of s.rings) for (let i = 0; i < r.length; i += 2) {
+      const j = (i+2)%r.length
+      if (Math.hypot(r[j]-r[i],r[j+1]-r[i+1]) > .05) rows.push([r[i],r[i+1],r[j],r[j+1]].map(round))
+    }
+  return rows
 }
 
 function shore() {

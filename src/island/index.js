@@ -49,7 +49,9 @@ import {sheetMaterial} from '../world/street/paving.js'
 import {surfaceOffset} from '../render/offset.js'
 import {paveFinish,PAVE_DECL} from './look/paving.js'
 import {wallFinish} from './look/walls.js'
-import * as course from '../game/routes/manhattan.js'
+import * as manhattan from '../game/routes/manhattan.js'
+import * as harbourside from '../game/routes/hongkong.js'
+import {hongkong} from './where.js'
 import {choose} from '../game/routes/chosen.js'
 import {loadPlan,needJSON} from './plan.js'
 import {islandTraffic} from './traffic/index.js'
@@ -66,7 +68,10 @@ import {asks} from './asks.js'
 import {surplus,through,KEEP} from './spare.js'
 import {spend,sizes,worth,account,roomOf,SCENE,BAND} from './reach.js'
 
-const path = name => new URL(name,location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'')+'island/')
+const path = name => new URL(name,location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'')+(hongkong ? 'hongkong/' : 'island/'))
+
+// Hong Kong's grounds, asked for as the page starts.
+const ownGrounds = hongkong ? import('./hongkong/grounds.js') : null
 
 // Metres around the player within which tiles come in full, and the
 // distance past it at which they are let go. The light setting's far ring
@@ -190,7 +195,7 @@ const air = keepAir([
   // The painted flats start further out and only lean on the blocks, so
   // a district seen from a kilometre up keeps its own colours.
   .replace('mix(100.,190.,deckB)','mix(320.,640.,deckB)')
-  .replace('rgb = mix(rgb,flatB,mix(.9,.6,lateB)*','rgb = mix(rgb,flatB,.35*mix(.9,.6,lateB)*'),{clear:CLEAR,far:FAR})
+  .replace('rgb = mix(rgb,flatB,mix(.9,.6,lateB)*','rgb = mix(rgb,flatB,.35*mix(.9,.6,lateB)*'),{clear:hongkong ? [] : CLEAR,far:FAR})
 
 // A phone (the low tier) builds with two workers, not three: each holds its
 // own plan, far data and building heap, some 160 MB of the page's memory.
@@ -239,7 +244,7 @@ export async function island(ctx,progress) {
   const began = perf.now()
   // The island's own race, in place of the summit loop, before the race
   // is made.
-  choose(course)
+  choose(hongkong ? harbourside : manhattan)
   const {scene,u,camera} = ctx
   // A tile's trim and layers draw only their squares in view (perf/runs.js).
   const runs = runner(ctx.renderer?.getContext(),ctx.split)
@@ -267,6 +272,7 @@ export async function island(ctx,progress) {
     breath = perf.now()
   }
   const index = await needJSON(path('index.json'))
+  if (ownGrounds && !grounds.length) grounds.push(...(await ownGrounds).grounds)
   await progress?.(.07)
   // The streets and blocks of the whole island, for its traffic.
   const planning = loadPlan(path('plan.json'))
@@ -760,7 +766,9 @@ export async function island(ctx,progress) {
           farBytes += region.full.userData.bytes
           region.state = 'shown'
           unbox(region)
-        }}).catch(() => { if (region.state === 'loading') region.state = null })
+        // A region with nothing but water in it has no outline to wait for.
+        }}).then(() => { if (region.state === 'loading') region.state = 'shown' })
+          .catch(() => { if (region.state === 'loading') region.state = null })
       } else if (turn === 'boxes') plain(region)
       // The boxes on their way are not wanted: the outline never left.
       else if (turn === 'stay') region.back = null

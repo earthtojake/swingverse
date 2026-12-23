@@ -32,6 +32,7 @@ export const PATIENCE=5000    // ms a name's check may take before it is given u
 // outside it is pulled back in.
 export const cities={
   manhattan:{x:[-12000,12000],y:[-60,1400],z:[-12000,12000]},
+  hongkong:{x:[-12000,12000],y:[-60,1400],z:[-12000,12000]},
   sunset:{x:[-6000,6000],y:[-60,1400],z:[-6000,6000]}
 }
 

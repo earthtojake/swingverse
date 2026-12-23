@@ -1,6 +1,7 @@
 // The island's tall anchors for the low districts, as the dressing seam
 // takes them: a dresser for the tile workers and the models it places.
 import {placeAnchors} from './place.js'
+import {hongkong} from '../where.js'
 import {models} from './models.js'
 import {group} from '../dress/swatches.js'
 import {STRIDE} from '../dress/common.js'
@@ -8,6 +9,7 @@ import {STRIDE} from '../dress/common.js'
 const FADED = [[.86,.6,.52],[.55,.62,.82],[.9,.8,.56],[.62,.74,.62],[.8,.66,.78]]
 
 export function dresser(tile,{bands = [],heightAt,STREET = -19.2,suppressed = null} = {}) {
+  if (hongkong) return {instances:[],colliders:[]}
   const {out,shapes} = placeAnchors(tile,bands,{street:STREET,heightAt,suppressed})
   const instances = []
   for (const [kind,list] of Object.entries(out)) {

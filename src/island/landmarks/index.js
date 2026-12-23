@@ -64,4 +64,7 @@ import {entries as downtown} from './down.js'
 import {entry as lawns} from '../park/lifted.js'
 import {entry as viaductMedian} from '../anchors/median.js'
 
-export const landmarks = [...midtown,...downtown,lawns,viaductMedian]
+import {entries as harbour} from '../hongkong/landmarks.js'
+import {hongkong} from '../where.js'
+
+export const landmarks = hongkong ? harbour : [...midtown,...downtown,lawns,viaductMedian]
