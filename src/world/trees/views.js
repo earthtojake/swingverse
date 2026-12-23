@@ -7,7 +7,7 @@
 // by the city's own sun, shade and air like the tree it stands for.
 // Inspired by Ryan Brucks' octahedral impostors: https://shaderbits.com/blog/octahedral-impostors
 import {
-  BufferGeometry, GLSL3, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter,
+  BufferAttribute, BufferGeometry, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter,
   Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget
 } from 'three'
 
@@ -405,4 +405,33 @@ export function cards(n) {
   const index = new (n*CORNERS > 65535 ? Uint32Array : Uint16Array)(STEPS*n)
   for (let k = 0, v = 0; k < n; k++, v += CORNERS) index.set([v,v+1,v+3,v,v+3,v+2,v+2,v+3,v+5,v+2,v+5,v+4],STEPS*k)
   return index
+}
+
+// A layer of up to `far` trees, one card each, of either city's studies. Every
+// tree brings its matrix, its colour and its study, and what `extra` names.
+// Returns the mesh and what sends its first n trees to the card.
+export function afar(views,name,far,{extra = [],declare = '',bend,finish}) {
+  const geometry = new BufferGeometry()
+  for (const part of ['position','normal','color']) geometry.setAttribute(part,new BufferAttribute(new Float32Array(3*CORNERS).fill(1),3))
+  geometry.setIndex(new BufferAttribute(cards(1),1))
+  const own = Object.fromEntries(['study',...extra].map(key =>
+    [key,new InstancedBufferAttribute(new Float32Array(far),1).setUsage(DynamicDrawUsage)]))
+  for (const key in own) geometry.setAttribute(key,own[key])
+  const mesh = new InstancedMesh(geometry,views.material(name,{
+    declare:'attribute float study;\n#define surface vec3(10.,.065,1.)\n'+declare,
+    place:'int kindred=int(study+.5); vec3 foot=m[3].xyz; mat3 turned=basis;',bend,finish}),far)
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+  mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(3*far),3).setUsage(DynamicDrawUsage)
+  mesh.count = 0
+  mesh.frustumCulled = false
+  mesh.name = name
+  mesh.userData.dynamic = true
+  const sent = [mesh.instanceMatrix,mesh.instanceColor,...Object.values(own)]
+  return {mesh,...own,show(n) {
+    mesh.count = n
+    for (const attribute of sent) {
+      attribute.clearUpdateRanges()
+      if (n) { attribute.addUpdateRange(0,n*attribute.itemSize); attribute.needsUpdate = true }
+    }
+  }}
 }

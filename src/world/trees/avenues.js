@@ -8,7 +8,9 @@ import { wharfTrees } from '../manhattan/wharf/layout.js'
 import { dockTrees } from '../river/dock/grove.js'
 import { walkY } from '../street/map.js'
 import { nearby, studies } from './specimens.js'
-import { avenueRange, coreRange, distant, overlap, transition } from './profiles.js'
+import { avenueRange, coreRange, distant, overlap, transition, waterfront } from './profiles.js'
+import { afar, treeViews } from './views.js'
+import { under } from '../../island/perf/order.js'
 
 // Seed rows together. Old coppery crowns by the foundries, slimmer bays
 // of red and amber among the glass towers, cooler trees on campus.
@@ -121,6 +123,34 @@ function match(trees,models,ends,boxes) {
   }
 }
 
+// Past their range the trees are pictures taken from every side (views.js).
+// The three crossed elevations only cast the distant trees' shadows, which are
+// baked before the first of these frames, and are not drawn again.
+export function pictured(ctx,models,trees,palette,cast) {
+  const views = treeViews(ctx,models,palette.map,palette.grain)
+  // (taken once the city is built and its paintings are cut: world.js)
+  ctx.studio = {views}
+  const {mesh,study,onset,show} = afar(views,'Avenue trees • afar',trees.length,{
+    extra:['onset'],declare:'attribute float onset; varying float profileRange;\n',
+    bend:'profileRange=onset;'+palette.bend,
+    finish:transition('profileRange',false)+(ctx.crossing===true ? waterfront : '')
+  })
+  mesh.material.fragmentShader = 'varying float profileRange;\n'+mesh.material.fragmentShader
+  ctx.scene.add(under(mesh,'trees'))
+  const tint = []
+  return visible=>{
+    cast.visible = false
+    for (let i=0;i<visible.length;i++) {
+      const {model,matrix,color,start} = visible[i]
+      matrix.toArray(mesh.instanceMatrix.array,16*i)
+      mesh.instanceColor.array.set(color.isColor ? color.toArray(tint) : color,3*i)
+      study.array[i] = model
+      onset.array[i] = start
+    }
+    show(visible.length)
+  }
+}
+
 export function avenues(ctx,pits,palette,ends,boxes) {
   const expanded = ctx.borough===true
   const models = studies(palette.grow,expanded,ctx.crossing===true)
@@ -128,7 +158,7 @@ export function avenues(ctx,pits,palette,ends,boxes) {
   const capacity = trees.length
   const updateNear = expanded ? nearby(ctx,models,palette,capacity,transition(avenueRange)) : null
   match(trees,models,ends,boxes)
-  const updateFar = distant(ctx,models,trees,palette,capacity)
+  const updateFar = pictured(ctx,models,trees,palette,distant(ctx,models,trees,palette,capacity))
   const close = [], far = []
   const view = new Frustum(), vp = new Matrix4()
   ctx.tick((t,dt,camera)=>{

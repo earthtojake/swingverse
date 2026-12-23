@@ -4,14 +4,14 @@
 // tall and which colour; here the nearest few hundred are drawn in full
 // detail and the rest of the near tiles' trees as pictures of them taken from
 // every side (views.js), refilled as the player moves.
-import {BufferAttribute,BufferGeometry,Color,DynamicDrawUsage,InstancedBufferAttribute,InstancedMesh,Matrix4,Vector3} from 'three'
+import {Color,Matrix4,Vector3} from 'three'
 import {grow,bend,flutter,hues} from '../../world/trees.js'
 import {studies,nearby} from '../../world/trees/specimens.js'
 import {sprays} from '../../world/trees/sprays.js'
 import {barkPrint} from '../../world/trees/bark.js'
 import {sightline,transition} from '../../world/trees/profiles.js'
 import {under} from '../perf/order.js'
-import {treeViews,cards,CORNERS} from '../../world/trees/views.js'
+import {treeViews,afar} from '../../world/trees/views.js'
 
 // Metres: full detail inside NEAR, pictures past it.
 export const NEAR = 130
@@ -32,22 +32,7 @@ export function grove(ctx,find,{near = 600,far = 7000} = {}) {
   const fill = nearby(ctx,models,palette,near,transition(NEAR))
   // The far layer: one card a tree, turned to the eye (views.js).
   const N = models.length
-  const geometry = new BufferGeometry()
-  for (const name of ['position','normal','color']) geometry.setAttribute(name,new BufferAttribute(new Float32Array(3*CORNERS).fill(1),3))
-  geometry.setIndex(new BufferAttribute(cards(1),1))
-  const study = new InstancedBufferAttribute(new Float32Array(far),1).setUsage(DynamicDrawUsage)
-  geometry.setAttribute('study',study)
-  const material = views.material('Island trees · afar',{
-    declare:'attribute float study;\n#define surface vec3(10.,.065,1.)\n',
-    place:'int kindred=int(study+.5); vec3 foot=m[3].xyz; mat3 turned=basis;',
-    bend,finish:transition(NEAR,false)})
-  const mesh = new InstancedMesh(geometry,material,far)
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage)
-  mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(3*far),3).setUsage(DynamicDrawUsage)
-  mesh.count = 0
-  mesh.frustumCulled = false
-  mesh.name = 'Island trees · afar'
-  mesh.userData.dynamic = true
+  const {mesh,study,show} = afar(views,'Island trees · afar',far,{bend,finish:transition(NEAR,false)})
   ctx.scene.add(under(mesh,'trees'))
 
   const pool = Array.from({length:near},() => ({model:0,matrix:new Matrix4(),color:new Color()}))
@@ -89,11 +74,7 @@ export function grove(ctx,find,{near = 600,far = 7000} = {}) {
       }
     }
     fill(list)
-    mesh.count = n
-    for (const attribute of [mesh.instanceMatrix,mesh.instanceColor,study]) {
-      attribute.clearUpdateRanges()
-      if (n) { attribute.addUpdateRange(0,n*attribute.itemSize); attribute.needsUpdate = true }
-    }
+    show(n)
   }
   ctx.tick((t,dt,camera,p) => {
     // Four times a second, or every fifteen frames for a held clock.

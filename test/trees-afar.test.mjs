@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {BufferAttribute,BufferGeometry,MeshBasicMaterial,Vector3} from 'three'
+import {BufferAttribute,BufferGeometry,Color,Matrix4,MeshBasicMaterial,Vector3} from 'three'
 import {grow} from '../src/world/trees.js'
 import {studies} from '../src/world/trees/specimens.js'
 import {transition} from '../src/world/trees/profiles.js'
+import {pictured} from '../src/world/trees/avenues.js'
 import {NET,NAME,ROWS,taken,nearest,span,rings,cards,CORNERS,RINGS,levels,tileOf,treeViews} from '../src/world/trees/views.js'
 import {sheetBudget} from '../src/render/budget.js'
 import {parks} from '../src/island/park/shapes.js'
@@ -147,6 +148,26 @@ test('the card\'s shader and the fade of its near edge name nothing twice',() =>
     const {fragmentShader} = treeViews(stage,[study(5,16)]).material('Test',{place:'',finish})
     glsl('',fragmentShader.slice(fragmentShader.indexOf('void main(){')+12,fragmentShader.lastIndexOf('}')))
   }
+})
+
+test('Sunset City\'s distant trees are drawn as pictures, its crossed elevations no more',() => {
+  const added = [], ctx = {...stage,crossing:true,scene:{add:o => added.push(o)}}
+  const cast = {visible:true}, matrix = new Matrix4().makeScale(.9,1.2,.8).setPosition(12,3,-40)
+  const trees = [{model:0,matrix,color:new Color(.5,.4,.3),start:123},{model:1,matrix,color:[.9,.8,.7],start:307}]
+  const update = pictured(ctx,[study(5,16),study(6,18)],trees,{bend:''},cast), [mesh] = added
+  assert.ok(ctx.studio.views.take,'its pictures are taken once the city is built (world.js)')
+  assert.ok(cast.visible && mesh.count === 0,'the elevations are there to cast their shadows')
+  update([trees[1],trees[0]])
+  assert.ok(!cast.visible && mesh.count === 2)
+  const {study:kind,onset} = mesh.geometry.attributes
+  assert.deepEqual([...kind.array],[1,0])
+  assert.deepEqual([...onset.array],[307,123],'each fades in at its own range')
+  assert.deepEqual([...mesh.instanceColor.array].map(v => +v.toFixed(3)),[.9,.8,.7,.5,.4,.3])
+  assert.deepEqual([...mesh.instanceMatrix.array.slice(16)].map(v => +v.toFixed(3)),matrix.elements.map(v => +v.toFixed(3)))
+  // What a tree brings must not be hidden by a name of the card's own.
+  assert.doesNotMatch(mesh.material.bend,/\b(float|int|vec\d|mat\d)\s[^;]*\bonset\b/)
+  const paint = mesh.material.fragmentShader
+  glsl('',paint.slice(paint.indexOf('void main(){')+12,paint.lastIndexOf('}')))
 })
 
 // The sixteen studies as they are grown, and a card of any of them run as the

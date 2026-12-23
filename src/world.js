@@ -113,6 +113,8 @@ export async function city(ctx,progress){
   for(const read of ctx.readbacks)read()
   ctx.readbacks=null
   release(ctx)
+  // The distant trees' pictures, from the paintings as they were just cut.
+  ctx.studio?.views.take()
   began=perf.span('readbacks and release',began)
   // A phone or tablet takes the atlases and what is left of the buffers a
   // batch a frame, not all in the shadow bake and the first picture.
