@@ -98,7 +98,7 @@ export function play(ctx,asset){
   function summit(){
     if(routes.active)routes.toggle()
     // Face the Alborz. Keep Rook aligned with forward input.
-    const yaw=.11
+    const yaw=-.26
     reset({position:milad,heading:Math.PI+yaw,start:t,
       view:{yaw,pitch:.145,zoom:6.10}})
     state.summit=true

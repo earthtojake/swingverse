@@ -60,11 +60,11 @@ function realtime(ctx,game){
 
   function fit(){
     const {clientWidth:w,clientHeight:h}=canvas
-    const budget=low?1100000:3110400
+    const budget=low?1800000:4400000
     const nominal=Math.min(devicePixelRatio,Math.sqrt(budget/(w*h)))
     // A half-size buffer is still legible on a large display. On a small
     // window it erases the linework, street signs and even the sling.
-    minScale=Math.max(.54,Math.min(1,Math.sqrt((low?430000:695000)/(w*h))/nominal))
+    minScale=Math.max(.54,Math.min(1,Math.sqrt((low?800000:1500000)/(w*h))/nominal))
     scale=Math.max(minScale,scale)
     ctx.resize(w*nominal*scale,h*nominal*scale)
     resize=refresh=false
@@ -168,7 +168,7 @@ async function start(){
   await checkpoint()
   const ctx=makeStage(canvas,{sky,art,low})
   const w=canvas.clientWidth,h=canvas.clientHeight
-  const factor=proof?1:Math.min(devicePixelRatio,Math.sqrt((low?1100000:3110400)/(w*h)))
+  const factor=proof?1:Math.min(devicePixelRatio,Math.sqrt((low?1800000:4400000)/(w*h)))
   ctx.resize(w*factor,h*factor)
   built=.06
   progress(built+downloaded)

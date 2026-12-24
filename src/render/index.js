@@ -26,7 +26,7 @@ export function makeStage(canvas,{sky,art={},low=false,quality=1}){
     finally{buffer.setReversed(true)}
   }
   const scene=new T.Scene(),ticks=[],shapes=[]
-  const u={time:prop(0),night:prop(0),sun:prop(new T.Vector3(.26,.225,-.94).normalize()),
+  const u={time:prop(0),night:prop(0),sun:prop(new T.Vector3(-.62,.29,-.70).normalize()),
     focus:prop(4.65),wind:prop(.55),lit:prop(1),paint:prop(1),sunRay:prop(new T.Vector3()),
     dusk:prop(0),vision:prop(0),weave:prop(swatches())}
   const ctx={canvas,renderer,scene,camera,low,u,art,quality,shapes,

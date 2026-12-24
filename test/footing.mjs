@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {summit as milad} from '../src/world/layout.js'
 
 const ticksPerSecond=60
 const west=Math.PI/2, south=Math.PI
@@ -21,16 +22,16 @@ async function travel(page,position,yaw,input,seconds){
 export async function checkFooting(page){
   // Clear shoulder probes can be shorter by the last few binary digits.
   // During a small steady pan a false contact made the eye jump sideways.
-  const distances=await page.evaluate(()=>{
+  const distances=await page.evaluate(milad=>{
     const view={yaw:4.22,pitch:.235,zoom:4.38}
-    let prev=window.study.draw({simulateOnly:true,reset:true,position:[94,460,294],view,steps:0}).camera
+    let prev=window.study.draw({simulateOnly:true,reset:true,position:milad,view,steps:0}).camera
     return Array.from({length:10},()=>{
       const {camera}=window.study.draw({simulateOnly:true,input:{locked:true,dx:-.009}})
       const span=Math.hypot(...camera.map((v,j)=>v-prev[j]))
       prev=camera
       return span
     })
-  })
+  },milad)
   assert(distances.every(d=>d>.035&&d<.042),
     `Uneven orbit with an unobstructed shoulder, metres per frame ${distances}`)
 
@@ -73,7 +74,12 @@ export async function checkFooting(page){
 
   // Make an early release, a late one and a second cast from the same
   // approach. Letting go on the way down should never add a bounce.
-  for(const at of [88,320]){
+  // Taller towers move the anchors, so find the later release on a real descent.
+  const held=await travel(page,start,0,{y:1,run:true,grip:true},12)
+  const falling=held.findIndex((p,i)=>i>200&&held.slice(i-6,i+2).every((q,j)=>
+    q.mode==='swing'&&q.y<held[i-7+j].y-.03))
+  assert(falling>0,'Never swung downward on a long run')
+  for(const at of [88,falling]){
     const flight=await page.evaluate(({start,at})=>{
       const ticks=Array.from({length:at+136},(_,i)=>({
         y:1,run:true,locked:true,grip:i<at||i>=at+82
@@ -85,16 +91,16 @@ export async function checkFooting(page){
     assert.equal(flight[at].mode,'air','Did not release on the first tick')
     const coast=flight.slice(at,at+82)
     const rise=Math.max(...coast.map(p=>p.y))-flight[at-1].y
-    assert(at===320?rise<=0:rise>11,`Unexpected launch at ${at}, gained ${rise} m`)
+    assert(at===falling?rise<=0:rise>11,`Unexpected launch at ${at}, gained ${rise} m`)
     assert(coast.at(-1).z<flight[at-1].z-20,'Lost all forward momentum on release')
     assert(flight.slice(at+82).some(p=>p.mode==='swing'),'Could not catch a second line')
   }
 
 
   // The concrete hill under Milad carries a 435 m mast.
-  const summit=await travel(page,[94,460,294],0,{},1)
+  const summit=await travel(page,milad,0,{},1)
   assert(summit.every(p=>p.mode==='ground'&&Math.abs(p.y-460)<.01))
-  const mast=await travel(page,[94,460,294],0,{y:1,run:true},2)
+  const mast=await travel(page,milad,0,{y:1,run:true},2)
   assert(mast.at(-1).y<440,'Failed to leave Milad mast')
 
   // Cross two seams of the curved promenade on foot.

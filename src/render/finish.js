@@ -6,7 +6,6 @@ import {gesture} from './gesture.js'
 import {contactInk,wallShade} from './touch.js'
 import {shadowCode} from './shadows.js'
 import {scatter as streetLight} from './scatter.js'
-import {edgeActor} from '../player/edge.js'
 
 const quad=/* glsl */`
 varying vec2 point;
@@ -41,7 +40,7 @@ export function film(ctx){
   const half=r.extensions.has('EXT_color_buffer_float')
   const type=half?T.HalfFloatType:T.UnsignedByteType
   const test=typeof __CAPTURE__!=='undefined'&&__CAPTURE__&&new URLSearchParams(location.search)
-  const samples=low||test&&test.has('single')?0:Math.min(test&&test.has('two')?2:4,r.capabilities.maxSamples)
+  const samples=test&&test.has('single')?0:Math.min(low||test&&test.has('two')?2:4,r.capabilities.maxSamples)
   const zType=r.capabilities.reversedDepthBuffer?T.FloatType:T.UnsignedIntType
   const hdr=new T.WebGLRenderTarget(1,1,{type,depthTexture:new T.DepthTexture(1,1,zType),samples})
   const pyramid=[2,4,8,16,32,64].map(()=>new T.WebGLRenderTarget(1,1,{type,depthBuffer:false}))
@@ -56,7 +55,7 @@ export function film(ctx){
   ctx.rain=value(null)
   const gestureLayer=gesture(ctx,hdr,quad)
   const climbing=wallShade()
-  const surface=frag.replace('/* actor */',()=>edgeActor).replace('/* water */',()=>wet)
+  const surface=frag.replace('/* water */',()=>wet)
     .replace('/* gesture */',()=>gestureLayer.pigment)
     .replace('/* contact */',()=>contactInk)
   const output=new T.ShaderMaterial({vertexShader:quad,fragmentShader:surface,depthTest:false,depthWrite:false,

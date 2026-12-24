@@ -65,7 +65,7 @@ void main(){
   float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float density=1.-exp(-reach*.0142);
   float day=solar_shafts(world[3].xyz,mat3(world)*normalize(ray),reach,jitter);
-  gl_FragColor=vec4(density*day,density*(1.-day),z/(z+66.),occlusion(z,jitter));
+  gl_FragColor=vec4(density*day,density*(1.-day),z/(z+66.),occlusion(z,.32+.36*jitter));
   // Light on the surface and the portion visible as it scatters along
   // the ray to it. The depth buffer stops both at the first opaque face.
   vec3 origin=world[3].xyz;

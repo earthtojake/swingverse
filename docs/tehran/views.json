@@ -1,8 +1,8 @@
 [
-  {"reset":true,"position":[94,460,294],"view":{"yaw":0.11,"pitch":0.145,"zoom":6.1},"steps":0},
+  {"reset":true,"position":[-360,460,-160],"view":{"yaw":-0.26,"pitch":0.145,"zoom":6.1},"steps":0},
   {"reset":true,"position":[-400,-19.2,244],"view":{"yaw":0,"pitch":-0.21},"steps":0},
   {"reset":true,"position":[1,-19.2,-37],"view":{"yaw":0,"pitch":-0.09},"steps":0},
-  {"reset":true,"position":[35,210,840],"view":{"yaw":0,"pitch":-0.05},"steps":0},
+  {"reset":true,"position":[35,210,840],"view":{"yaw":0.376,"pitch":-0.05},"steps":0},
   {"reset":true,"input":{"grip":true,"y":1},"steps":60},
   {"reset":true,"position":[320,26,-67],"view":{"yaw":0,"pitch":0.27},"steps":0},
   {"reset":true,"position":[320,43,680],"view":{"yaw":0,"pitch":0.5},"steps":0},

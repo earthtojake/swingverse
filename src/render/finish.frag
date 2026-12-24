@@ -24,29 +24,6 @@ vec4 litAir(vec2 uv, float d) {
   float ratio=1./(1.+820.*(v.z-d)*(v.z-d));
   return vec4(v.rg,1.,v.a)*ratio;
 }
-vec3 scatterLight(vec3 color, vec2 uv, float z) {
-  if(z>3200. || paint<.001)return color;
-  vec3 ray=normalize((invProj*vec4(uv*2.-1.,0.,1.)).xyz);
-  float incidence=max(0.,dot(ray,sunRay));
-  float glow=pow(incidence,7.);
-  vec2 w=shaftPx*.691;
-  float d=z/(z+66.);
-  vec4 s=litAir(uv+w,d)+litAir(uv-w,d)
-    +litAir(uv+vec2(w.x,-w.y),d)+litAir(uv+vec2(-w.x,w.y),d);
-  vec3 spans=s.xyw/max(1.05,s.z);
-  float scatter=(.058+.28*glow+.062*pow(incidence,55.))*(1.-.76*smoothstep(110.,765.,z));
-  vec3 tint=vec3(1.,.701,.364)*spans.x-vec3(.198,.103,.017)*spans.y;
-  vec3 light=scatter*tint*(1.-.867*clamp(color,0.,1.));
-  vec3 occluded=color*max(vec3(.63),1.-vec3(.52,.59,.472)*spans.z*(1.-actorMask*.79));
-  vec3 glowMap=texture2D(reflected,uv).rgb;
-  vec3 inkLight=glowMap*(.243+.84*night)*(.34+.89*color);
-  // Keep strong areas of dark blue between pools of light, including
-  // the near faces of towers. A few lit floors should carry the drawing.
-  float above=smoothstep(94.,628.,z)*night*(1.-actorMask);
-  vec3 plate=occluded*(1.-vec3(.26,.165,.057)*above);
-  return plate+light*(1.-night)*(1.-actorMask)*smoothstep(1.6,6.,z)+
-    inkLight*(1.-.64*actorMask)*(1.-clamp(color*.72,0.,1.));
-}
 float hash(vec2 p){
   vec3 q  = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
   q+=dot(q,q.yzx + 33.33);
@@ -55,115 +32,67 @@ float hash(vec2 p){
 /* water */
 /* gesture */
 /* contact */
-vec3 filmic(vec3 col){
-  vec3 x = max(vec3(0.),col-.729);
-  return min(col,vec3(.729))+x/(1.+x*3.44);
-}
-vec3 scan(vec2 p, float z) {
+// Contrast-adaptive sharpening. It strengthens window grids and lettering
+// but holds back where neighbouring pixels are already far apart.
+vec3 crisp(vec2 p,float z){
   vec2 px=stepSize;
-  float wide=length(p-.5)*1.31;
-  float outOf= smoothstep(max(9.,focus*2.3),min(280.,max(80.,focus*26.)),z);
-  float tooNear = 1.-smoothstep(focus*.14,focus*.62,z);
-  float d = min(1.,outOf+tooNear);
-  float gap=clamp((.07+1.31*d+wide*wide*.53)*paint,0.,2.75);
-  vec2 offset=vec2(gap*min(1.3,1./(stepSize.y*930.)),.17*gap)*px;
   vec4 center=texture2D(film,p);
-  // Zero is the runner, one is scenery. Light spills add only RGB so
-  // their transparent margins cannot cut holes in a moving drawing.
   actorMask=clamp(1.-center.a,0.,1.);
-  vec3 c=center.rgb;
-  vec3 l=texture2D(film,p-offset).rgb, r=texture2D(film,p+offset).rgb;
-  c=mix(c,vec3(l.r,.64*c.g+.18*(l.g+r.g),r.b),.76);
-  float spread=paint*max(tooNear*2.,.97*outOf)+.13;
-  vec2 dia = px*spread;
-  vec3 copies=(texture2D(film,p+vec2(-dia.x,-dia.y*.58)).rgb+
-               texture2D(film,p+vec2(dia.x*.58,-dia.y)).rgb+
-               texture2D(film,p+vec2(dia.x,dia.y*.58)).rgb+
-               texture2D(film,p+vec2(-dia.x*.58,dia.y)).rgb)*.25;
-  return mix(c,copies,.49*paint*d);
+  vec3 c=min(center.rgb,vec3(3.));
+  vec3 a=min(texture2D(film,p+vec2(px.x,0.)).rgb,vec3(3.));
+  vec3 b=min(texture2D(film,p-vec2(px.x,0.)).rgb,vec3(3.));
+  vec3 d=min(texture2D(film,p+vec2(0.,px.y)).rgb,vec3(3.));
+  vec3 e=min(texture2D(film,p-vec2(0.,px.y)).rgb,vec3(3.));
+  vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e)));
+  vec3 room=sqrt(clamp(min(lo,1.-min(hi,vec3(1.)))/max(hi,vec3(.001)),0.,1.));
+  // Ease off far behind the runner, where fine grids would start to shimmer.
+  vec3 k=-room*.155*paint*mix(1.,.6,smoothstep(focus*40.,focus*220.,z));
+  return max(vec3(0.),(c+(a+b+d+e)*k)/(1.+4.*k));
 }
-/* actor */
+// Neutral through the midtones with a soft shoulder for sun and lamps.
+vec3 shoulder(vec3 x){
+  vec3 over=max(vec3(0.),x-.72);
+  return min(x,vec3(.72))+over/(1.+over*3.1);
+}
 void main(){
   vec2 p=point;
   float z=meters(p);
-  vec3 col=scan(p,z);
+  vec3 col=crisp(p,z);
   if(loadOnWall>.001)col=palmShadows(col,p,z);
   if(rainy && z<36. && paint>.001)col=wetPaper(col,p,z);
-  vec3 veil=texture2D(aura1,p).rgb*.13+texture2D(aura2,p).rgb*.24+
-     texture2D(aura3,p).rgb*.32+texture2D(aura4,p).rgb*.35;
-  float y=gray(col);
-  vec2 px=stepSize;
-  vec2 coord=gl_FragCoord.xy;
-  float grain=hash(coord);
-  if(paint>.001)col=rush(col,p,z,grain);
-  // Edge registration. Keep line weight on the foreground of a depth step.
-  vec2 ix=px*vec2(1.04,1.15);
-  vec2 ex=vec2(ix.x,0.),ey=vec2(0.,ix.y);
-  vec4 Z=vec4(meters(p-ex),meters(p+ex),meters(p-ey),meters(p+ey));
-  filmDepths=Z;
-  float edges=max(max(Z.x,Z.y),max(Z.z,Z.w))/max(.05,z)-1.;
-  float dry=smoothstep(.11,.49,edges)*(1.-smoothstep(10.,45.,z));
-  float inking=dry*(.4+.6*grain)*(1.-smoothstep(.45,.76,y));
-  vec2 q=coord*clamp(1100.*px.y,.68,1.4);
-  float mask=clamp((.56-y)*2.3,0.,1.);
-  mat2 tilt=mat2(.765,.644,-.644,.765);
-  vec2 page=tilt*q;
-  float screen=length(fract(page*.199)-.5);
-  float dots=(1.-smoothstep(.192,.34,screen))-.205;
-  float hatch=sin(page.x*1.29+.35*grain);
-  float mid=.15+.85*smoothstep(.025,.27,y);
-  float softLight=smoothstep(.28,.74,y)*(1.-smoothstep(.62,.96,y));
-  float shadeDots=(.45+sin(page.y*.048+page.x*.01)*.29+sin(page.x*.0103)*.19);
-  vec3 chroma = vec3(1.06,.81,.94);
-  vec3 ink = mix(vec3(.022,.021,.078),col*.36,.43);
-  vec3 work=scatterLight(mix(col,ink,inking*.49),p,z);
-  work+=chroma*(-.055*dots*softLight*(.62+shadeDots)+.010*hatch*mask*mid);
-  work+=vec3(.95,.81,1.)*(grain-.5)*(.016+.010*mid);
-  vec2 vignette=p*(1.-p)*4.;
-  float corner=1.-pow(max(.0,vignette.x*vignette.y),.36);
-  work*=1.-.19*corner;
-  work+=vec3(.014,.003,.021)*corner;
-  work+=veil*(.39+.12*night)*(1.-.36*clamp(work,0.,1.));
-  work=(work-.42)*vec3(1.047,1.049,1.06)+vec3(.429,.431,.429);
-  work=mix(vec3(gray(work)),work,1.011);
-  // Cool the shadow side as the warm window lights stretch into strokes.
-  // Leave the paper whites, sky and figure out of this pass.
-  float press=(.21+.79*inkLoad)*(1.-actorMask)*smoothstep(2.,12.,z)*(1.-smoothstep(150.,720.,z));
-  float shadow=1.-smoothstep(.28,.67,gray(work));
-  work=mix(work,work*vec3(1.12,1.12,1.12)-vec3(.068,.058,.042)*shadow,press);
-
-  // Preserve the hue of every practical and the cool cast of shadow.
-  float tint=gray(work);
-  float clip=1.-smoothstep(.43,.88,tint);
-  float element=(1.-.68*actorMask)*(1.-smoothstep(580.,2710.,z));
-  float band=.585*element*(1.-.14*night);
-  work=mix(vec3(tint),work,1.+.097*band);
-  work+=band*(work-vec3(.412,.407,.325))*vec3(.13,.12,.127)*(.63+.37*clip);
-
-  float hold=inkLoad*smoothstep(.055,.81,night);
-  if(hold>.01){
-    float light=gray(work);
-    // Cyan reflections and pools of ultramarine between them.
-    float dusk=.842*hold*(1.-actorMask)*(1.-smoothstep(285.,710.,z));
-    float lamp=smoothstep(.253,.781,light);
-    float opal=smoothstep(.025,.19,work.b-work.r);
-    vec3 stroke=vec3(.018,.064,.117)*opal*(.38+.62*smoothstep(.34,.72,work.b));
-    vec3 indigo=work*vec3(.689,.765,.864)+vec3(-.013,-.004,-.012);
-    vec3 cyan=vec3(.027,.213,.303)*opal*(1.-.52*smoothstep(.65,1.05,light));
-    indigo+=stroke*(.34+.88*lamp);
-    vec3 back=mix(indigo,work+cyan,lamp);
-    work=mix(work,back,dusk);
-    float edge=smoothstep(.101,.412,work.b-work.r)*smoothstep(.463,.866,work.b);
-    work+=vec3(-.095,.106,.072)*dusk*edge;
-    // Preserve the warm collar but darken the planes behind it.
-    float figure=actorMask*hold*.986;
-    float orange=smoothstep(.02,.33,work.r-work.g);
-    float pen=1.-smoothstep(.16,.6,light);
-    work*=1.-figure*pen*(1.-orange*.69)*vec3(.26,.3,.32);
-    work+=figure*orange*vec3(.064,.012,.0);
+  filmDepths=vec4(z);
+  float grain=hash(gl_FragCoord.xy);
+  // Speed only smears the picture slightly, so the city stays readable.
+  if(paint>.001)col=mix(col,rush(col,p,z,.5),.22);
+  vec3 work=col;
+  if(z<3200.){
+    // Resolve the dithered half-size buffer against the depth of this pixel.
+    float d=z/(z+66.);
+    vec2 w=shaftPx*1.1,v=vec2(w.x,-w.y);
+    vec4 shaft=(litAir(p,d)*2.+litAir(p+w,d)+litAir(p-w,d)+litAir(p+v,d)+litAir(p-v,d)+
+      litAir(p+vec2(w.x*2.,0.),d)+litAir(p-vec2(w.x*2.,0.),d)+litAir(p+vec2(0.,w.y*2.),d)+litAir(p-vec2(0.,w.y*2.),d))*.1;
+    float ao=smoothstep(.05,.95,shaft.w/max(.35,shaft.z));
+    work*=1.-vec3(.60,.58,.50)*ao*(1.-.7*actorMask);
+    vec3 ray=normalize((invProj*vec4(p*2.-1.,0.,1.)).xyz);
+    float toward=pow(max(0.,dot(ray,sunRay)),6.);
+    work+=vec3(1.,.66,.33)*shaft.x/max(.35,shaft.z)*(.02+.12*toward)*(1.-night)*smoothstep(4.,60.,z)*(1.-actorMask);
+    work+=texture2D(reflected,p).rgb*night*.32*(1.-actorMask);
   }
-  work=edgeActor(work,p,z);
-  work=impressionInk(work,p,q,dots,grain);
+  vec3 veil=texture2D(aura1,p).rgb*.30+texture2D(aura2,p).rgb*.28+
+     texture2D(aura3,p).rgb*.24+texture2D(aura4,p).rgb*.18;
+  work+=veil*(.20+.22*night)*(1.-.5*clamp(work,0.,1.));
+  // Open the exposure in the shade of the streets.
+  float low=gray(work);
+  work*=1.+paint*(.62-.22*night)*exp(-low*3.6);
+  // Cool shadows against warm light, with a gentle contrast curve.
+  float y=gray(work);
+  work*=mix(vec3(.95,.97,1.10),vec3(1.05,1.,.96),smoothstep(.10,.72,y));
+  vec3 bounded=clamp(work,0.,1.);
+  work+=.30*(bounded*bounded*(3.-2.*bounded)-bounded);
+  work=max(vec3(0.),mix(vec3(gray(work)),work,1.15));
+  vec2 frame=p*(1.-p)*4.;
+  work*=1.-.13*(1.-pow(max(0.,frame.x*frame.y),.32));
+  work+=(grain-.5)*.008;
   col=mix(col,work,paint);
-  gl_FragColor=vec4(filmic(max(col,vec3(0.))),1.);
+  gl_FragColor=vec4(shoulder(max(col,vec3(0.))),1.);
 }

@@ -36,6 +36,20 @@ vec3 lamplight(vec3 p,vec3 n,vec3 eye,vec3 base,float rough){
   return lit;
 }
 
+float hash21(vec2 p){
+  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float gray3(vec3 c){return dot(c,vec3(.3,.59,.11));}
+// What a polished surface sees: evening sky above a dark, uneven skyline.
+vec3 surroundings(vec3 r){
+  float turn=atan(r.x,r.z)*9.;
+  float roofs=mix(hash21(vec2(floor(turn),3.)),hash21(vec2(floor(turn*2.7),7.)),.45)*.30-.02;
+  vec3 city=mix(vec3(.25,.20,.36),vec3(.060,.062,.15),night)*(.75+.5*clamp(r.y+.5,0.,1.));
+  return mix(city,heaven(r),smoothstep(roofs-.012,roofs+.012,r.y));
+}
+
 void main(){
   vec3 p = vPoint;
   vec3 N = normalize(vForm);
@@ -51,136 +65,68 @@ void main(){
 #endif
   base*=mark.rgb;
 #endif
-  // Triplanar selection is based on the underlying surface. Vertically
-  // brushed chalk on walls, long passes along the roof membrane on top.
   vec3 an=abs(N);
   vec2 page=(an.y>max(an.x,an.z))? vBoard.xz : (an.z>an.x?vBoard.xy:vBoard.zy);
   vec3 toCamera=cameraPosition-p;
   float dist=length(toCamera);
   vec3 eye=toCamera/max(.0001,dist);
+  // Enamel, glass, chrome and lamps stay clean. Masonry, roads and bark
+  // keep their grain and a little weathering.
+  float grit=(k==3||k==4||k==8||k==15)?0.:(k==0?.35:1.);
   vec4 w=vec4(.5);
 #ifdef SURFACES
   w=texture(weave,vec3(page/tileSize[k],float(k)));
 #endif
   vec4 b=texture2D(strokeSheet,page*vec2(.203,.174));
-  vec4 s=texture2D(strokeSheet,page*vec2(.051,.067)+.52);
-  float wash = ((b.r-.49)*.39+(s.g-.49)*.35+(b.g-.49)*.135);
-  float chisel=b.b-.5;
+  vec4 s=texture2D(strokeSheet,page*vec2(.021,.017)+.52);
   vec3 dx=dFdx(p), dy=dFdy(p);
-  float height=(w.b-.5)*.006+(b.g-.5)*.005;
+  float height=(w.b-.5)*.007*grit;
   vec3 u1=cross(dy,N),u2=cross(N,dx);
   float det=dot(dx,u1);
   vec3 scratch=(dFdx(height)*u1+dFdy(height)*u2)*sign(det)/max(.000001,abs(det));
-  float relief = (k==8||k==9||k==11)?.04:(k==5?.39:1.);
-  vec3 n=normalize(N-scratch*relief*(1.-smoothstep(8.,36.,dist)));
+  vec3 n=normalize(N-scratch*(1.-smoothstep(8.,40.,dist)));
   float grip=vSurface.z;
   float glow=vSurface.y;
   if(k==15&&glow==0.)glow=1.;
   if(glow<0.)glow=-glow*mix(.35,1.,night);
   float spec=finish[k]*(w.a*1.58+.21);
-  float glass=k==8?1.:0.;
-  float strength=mix(1.,.45,glass);
-  float silk= k==10 ? .52:0.;
-  base*=1.+strength*((w.r-.5)*.88+wash*paint);
-  base+=strength*(w.g-.5)*vec3(.135,.016,-.10)*(.38+.62*base);
+  float silk=k==10?1.:0.;
+  base*=1.+grit*((w.r-.5)*.62+(s.g-.5)*.22+(b.g-.5)*.08);
+  base+=grit*(w.g-.5)*vec3(.05,.01,-.04)*base;
   float subtle=1.-smoothstep(.35,1.,glow);
-  float sunDot=dot(n,sun);
-  float face=dot(N,sun);
-  float openSky = clamp(n.y*.51+.49,0.,1.);
-  float above = smoothstep(-19.,7.,p.y);
-  float pen = (b.a-.5)*.11*paint;
-  float solid=smoothstep(-.03,.12,face+pen);
-  float peak=max(0.,dot(eye,sun));
+  float openSky=clamp(n.y*.5+.5,0.,1.);
+  // Street level sees less of the sky than the roofs.
+  float above=smoothstep(-19.,42.,p.y);
   float shadow=1.;
   if(subtle>.001&&night<.999)shadow=sunlit(p,N);
   float bright=(1.-night)*shadow;
+  float facing=max(0.,dot(n,sun));
   float edge=1.-clamp(dot(eye,n),0.,1.);
-  float rim=edge*edge;
-  float facing=max(0.,sunDot);
-  float exposure=mix(facing,solid*(.42+.65*facing),paint);
-  exposure+=silk*.78*smoothstep(.05,.5,-sunDot);
-  float brightness=bright*exposure;
-  // Blue skylight, red brick bounce, the reflected blue of the street.
-  vec3 irradiance=mix(vec3(.478,.343,.452),vec3(.54,.713,.876),openSky);
-  irradiance=mix(irradiance,vec3(.212,.246,.505)+vec3(.086,.106,.19)*openSky,night);
-  irradiance*=mix(vec3(.768,.779,.897),vec3(1.),above);
-  float bounced=clamp(-sunDot*.35+.38,0.,1.);
-  vec3 bounce=mix(vec3(.046,.019,.042),vec3(.013,.098,.158),smoothstep(-6.,7.,p.y)*bounced);
-  vec3 ambient=base*irradiance+bounce*(.48+base*.7);
-  ambient+=vec3(.064,.009,.026)*max(0.,n.x)*(.52+.48*above)*(1.-night);
-  vec3 sunColor=mix(vec3(.902,.617,.39),vec3(.917,.52,.221),paint);
-  vec3 direct=brightness*(base+.067)*sunColor;
-  float geometric=max(0.,dot(N,normalize(eye+sun)));
-  float radial=dot(n,normalize(eye+sun));
-  float specular=pow(max(0.,radial),mix(23.,90.,glass));
-  float ribbon=smoothstep(.14,.37,specular+chisel*.29+b.b*.04);
-  float kiss=smoothstep(.935,.995,geometric+chisel*.035);
-  float tap=spec*mix(specular,mix(ribbon*.72,specular,.52)+kiss*.18,paint);
-  vec3 skyglaze=vec3(.163,.277,.431)*spec*(.125+openSky+.24*night)*(.38+rim);
-  float rose=pow(peak,6.);
-  vec3 solar=vec3(1.56,.767,.34)*bright*max(solid,silk*.82);
-  vec3 glints=solar*(1.545*tap+rim*rim*(.062+spec*.45+rose*.29));
-#if defined(CARD) && !defined(CARD_TRANSPARENT)
-  if(k==8)glints*=smoothstep(.62,1.,mark.a);
-#endif
-  // Flint on the turned metal, the blue violet of the city in window panes.
-  vec3 fresnel=skyglaze*(.64+paint*(b.r-.5)*.98);
-  vec3 lit=ambient+direct+glints+fresnel;
-#ifdef MEMBRANE
-  // Dark matte bitumen, repaired with a much glossier tar. The water
-  // sheen follows the light vector, broken into brush-length reflections.
-  vec2 roof=(p.xz+vec2(18.,31.))/60.;
-  vec4 stain=texture2D(feltWeather,roof+vec2(b.g-.5,s.r-.5)*.003);
-  vec4 dash=texture2D(strokeSheet,page*vec2(.193,.973)+.147);
-  float grit=(s.b-.5)*.31+(w.r-.5)*.48+(b.a-.5)*.42;
-  float pool=stain.r+grit+(dash.a-.5)*.35;
-  float wet=smoothstep(.24,.47,pool);
-  float slick=smoothstep(.61,.69,pool);
-  float repair=clamp(stain.g*1.17,0.,1.);
-  vec2 boundary=p.x>18.?vec2(min(p.x-22.,40.-p.x),min(p.z+29.,25.-p.z)):
-    vec2(16.-abs(p.x),p.z>0.?min(25.-p.z,p.z-2.):min(-9.-p.z,p.z+29.));
-  float cove=smoothstep(.13,1.15,min(boundary.x,boundary.y)+.28*grit);
-  vec3 felt=ambient*(.92-.16*repair)+direct*.48+fresnel*.49;
-  float soft=specular*(.62+.52*grit+.48*chisel);
-  float gleam=smoothstep(.855,.994,peak+.075*grit+.048*chisel);
-  float metallic=pow(max(0.,dot(n,normalize(eye+sun))),8.);
-  felt+=solar*(.065*soft+.062*gleam*(.38+rim)+.026*metallic+
-    .06*repair*soft+.009+smoothstep(.72,.94,w.a)*.17);
-  felt+=vec3(.12,.08,.101)*grit;
-  felt*=.69+.31*cove;
-  vec3 ray=reflect(-eye,vec3(0.,1.,0.));
-  float halfSky=clamp(.28+rim*.77,0.,1.);
-  float west=pow(max(0.,dot(ray,sun)),5.);
-  vec3 cooled=vec3(.187,.265,.46)+vec3(.42,.163,.028)*west;
-  cooled=mix(cooled,vec3(.089,.135,.308),night);
-  vec3 reflection=cooled*(.25+halfSky)+solar*(.195*gleam+.22*soft+.06*metallic);
-  reflection+=vec3(.2,.15,.068)*(dash.b-.5);
-  felt=mix(felt,felt*.72+reflection*.16,wet);
-  felt=mix(felt,felt*.43+reflection*.49,slick);
-  felt+=solar*slick*step(.564,dash.a+grit)*pow(max(0.,dot(ray,sun)),215.)*.72;
-  vec3 flakes=mix(vec3(.98,.365,.21),vec3(.29,.74,.73),step(.04,b.g-.5));
-  lit=mix(felt,flakes*(.46+bright*.53),smoothstep(.32,.49,stain.b+grit*.35));
-#endif
+  float leafLight=silk*(.30+.55*pow(max(0.,-dot(eye,sun)),2.)*smoothstep(-.3,.6,-dot(n,sun)));
+  vec3 skylight=mix(vec3(.60,.46,.56),vec3(.62,.73,1.),openSky)*mix(.88,1.05,above);
+  // The side facing the sunset collects a wide, warm glow without a hard edge.
+  skylight+=vec3(.30,.10,.05)*max(0.,dot(N,normalize(vec3(sun.x,.12,sun.z))));
+  vec3 evening=vec3(.135,.155,.27)+vec3(.05,.07,.13)*openSky;
+  evening+=vec3(.20,.125,.055)*(1.-smoothstep(-19.,16.,p.y));
+  vec3 irradiance=mix(skylight,evening,night);
+  vec3 sunColor=vec3(1.34,.80,.40);
+  vec3 lit=base*(irradiance+sunColor*bright*(facing+leafLight));
+  float halo=max(0.,dot(n,normalize(eye+sun)));
+  float fresnel=.045+.955*pow(edge,5.);
+  vec3 mirror=reflect(-eye,n);
+  if(k==3){
+    // Lacquer: colour underneath, a hard clear coat above.
+    lit+=surroundings(mirror)*(.09+.91*fresnel)+sunColor*bright*(pow(halo,420.)*2.2+pow(halo,40.)*.16);
+  }else if(k==4){
+    lit=mix(lit,surroundings(mirror)*(.35+base),.68)+sunColor*bright*pow(halo,160.);
+  }else if(k==8){
+    lit=lit*.42+surroundings(mirror)*(.20+.80*fresnel)*mix(vec3(1.),base*1.7,.35)+sunColor*bright*pow(halo,600.)*2.4;
+  }else{
+    lit+=sunColor*bright*spec*pow(halo,22.)*.55+irradiance*spec*pow(edge,4.)*.22;
+  }
   if(lightCount>0 && dist<50.)lit+=lamplight(p,n,eye,base,spec)*(.49+.69*night)*(1.-smoothstep(30.,50.,dist));
-  vec3 raw = base*(vec3(.52,.51,.53)*(.6+.64*openSky)+bright*facing*vec3(.85,.76,.65))+.012+glints*.57;
-  lit=mix(raw,lit,paint);
   lit*=grip;
   lit=mix(lit,base*max(1.,glow),clamp(glow,0.,1.));
   /* finish */
-  // A cool shadow on the masonry picks up the same copper as the
-  // high windows on the opposite side of the avenue.
-  vec3 rooftops=air(max(lit,vec3(.002)),p);
-  float neighborhood=paint*smoothstep(112.,313.,cameraPosition.y)*smoothstep(286.,732.,dist);
-  float shadeLift=1.-smoothstep(86.,206.,p.y);
-  float blueShift=neighborhood*shadeLift*(smoothstep(-292.,-138.,p.z));
-  float warmth=smoothstep(.26,.79,.38+(vTint.r-vTint.b)*1.41+dot(n,sun)*.28);
-  vec3 burnt=mix(vec3(.062,.039,.082),vec3(.321,.066,.024),warmth);
-  vec3 tone=rooftops*mix(vec3(.82,.645,.71),vec3(.79,.574,.664),warmth);
-  tone+=burnt*(1.-night)*(.06+.29*max(0.,n.y)+.27*warmth);
-  vec3 result=mix(rooftops,tone,.15*blueShift*(1.-night));
-  float story=smoothstep(54.,161.,p.y);
-  float rake=smoothstep(.216,.927,dot(n,sun));
-  result+=neighborhood*(1.-night)*rake*story*vec3(.125,.027,.014);
-  result+=neighborhood*night*vec3(.003,.004,.014);
-  gl_FragColor=vec4(result,alpha);
+  gl_FragColor=vec4(air(max(lit,vec3(.002)),p),alpha);
 }

@@ -16,7 +16,7 @@ export function swatches() {
   map.magFilter = T.LinearFilter
   map.minFilter = T.LinearMipmapLinearFilter
   map.generateMipmaps = true
-  map.anisotropy = 4
+  map.anisotropy = 16
   map.colorSpace = T.NoColorSpace
   map.needsUpdate = true
   return map

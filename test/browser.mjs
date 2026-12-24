@@ -1,4 +1,5 @@
 // Browser acceptance checks against the shipped client. No capture mode or game hooks.
+import {summit as milad} from '../src/world/layout.js'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -277,7 +278,7 @@ async function visit(touch){
     await page.locator('#dawn').waitFor({state:'hidden'})
     await screen(page,mode)
     const summit=await eye(page)
-    assert(summit[1]>459&&Math.hypot(summit[0]-94,summit[2]-294)<9,
+    assert(summit[1]>459&&Math.hypot(summit[0]-milad[0],summit[2]-milad[2])<9,
       'Expected first view on the summit, got '+summit)
     if(touch){
       await page.locator('.pause').tap()

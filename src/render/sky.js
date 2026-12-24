@@ -44,15 +44,21 @@ export function firmament(ctx,sky){
         return vec3(.449,.638,.96)*(glow+light*.72)+vec3(1.18,1.12,1.04)*face;
       }
       void main(){
+        // The paintings were composed for a sun just east of north. Turn the
+        // dome so their glow stays behind the sun wherever it now sets.
+        vec2 from=normalize(sun.xz),to=normalize(vec2(.26,-.94));
+        mat2 swing=mat2(dot(from,to),from.x*to.y-from.y*to.x,-(from.x*to.y-from.y*to.x),dot(from,to));
         vec3 ray=normalize(direction);
+        ray.xz=swing*ray.xz;
+        vec3 sunset3=vec3(swing*sun.xz,sun.y).xzy;
         vec2 east=ray.xz/max(length(ray.xz),.001);
         float arc=atan(east.x,-east.y);
         float height=asin(clamp(ray.y,-1.,1.));
-        float glowDir=dot(east,normalize(sun.xz));
+        float glowDir=dot(east,normalize(sunset3.xz));
         float west=smoothstep(-.29,.66,glowDir);
-        float starward=dot(ray,normalize(vec3(sun.x,.156,sun.z)));
+        float starward=dot(ray,normalize(vec3(sunset3.x,.156,sunset3.z)));
         float h=smoothstep(-.12,.94,height);
-        // The two paintings meet along a soft crescent that follows the sun.
+        // The two paintings meet along a soft crescent that follows the sunset3.
         // Let the highest cirrus slide just a little faster than the cloud bank.
         float u0=.414+arc*.229+.016*sin(.025*time)*(1.+h);
         float v0=.136+.90*(1.-exp(-3.76*max(-.08,height)))+.017*sin(4.*arc+.022*time);
@@ -75,7 +81,7 @@ export function firmament(ctx,sky){
         evening+=vec3(.116,.049,.101)*back.r*back.r*(1.-h)*(1.-west);
         evening+=vec3(.068,.005,.082)*smoothstep(-.8,.87,east.x)*(1.-h);
         evening-=vec3(.064,.043,0.)*smoothstep(.045,.23,height)*(1.-h);
-        if(night>.001)evening+=twilight(ray,height);
+        if(night>.001)evening+=twilight(normalize(direction),height);
 
         // A narrow peach wash still catches the underside of the cloud bank.
         float horizonLight=smoothstep(-.08,.038,height)*(1.-smoothstep(.066,.558,height));
@@ -95,6 +101,9 @@ export function firmament(ctx,sky){
         real+=vec3(.9,.65,.37)*(pow(max(0.,starward),70.)+disc);
         air=mix(real*(1.-.66*night),air,paint);
         air=mix(air,vec3(.26,.227,.446)*(1.-.68*night),1.-smoothstep(-.16,.012,height));
+        // Deeper glazes in the upper sky, a hotter band along the horizon.
+        float tone=dot(air,vec3(.3,.59,.11));
+        air=max(vec3(0.),mix(vec3(tone),air,1.+.22*paint));
         gl_FragColor=vec4(air,1.);
       }`,
     side:T.BackSide,depthWrite:false
