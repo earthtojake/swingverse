@@ -19,7 +19,8 @@ scans. FACEKIT is the kit's FaceXModel directory; only its OBJ files are read. T
 openings and the parted lips are closed over for the painted face, the head is placed
 like the MakeHuman one, and it takes the skin weights of the MakeHuman head it replaces.
 """
-import gzip, json, os, struct, sys, zlib
+import copy, gzip, json, os, struct, sys, zlib
+from collections import Counter
 import numpy as np
 
 DATA = None
@@ -28,13 +29,14 @@ def load_obj():
     path = os.path.join(DATA, '3dobjs', 'base.obj')
     V, VT, F, FT, G = [], [], [], [], []
     group = None
-    for line in open(path):
-        if line.startswith('v '): V.append([float(x) for x in line.split()[1:4]])
-        elif line.startswith('vt '): VT.append([float(x) for x in line.split()[1:3]])
-        elif line.startswith('g '): group = line.split()[1]
-        elif line.startswith('f '):
-            idx = [p.split('/') for p in line.split()[1:]]
-            F.append([int(p[0])-1 for p in idx]); FT.append([int(p[1])-1 for p in idx]); G.append(group)
+    with open(path) as f:
+        for line in f:
+            if line.startswith('v '): V.append([float(x) for x in line.split()[1:4]])
+            elif line.startswith('vt '): VT.append([float(x) for x in line.split()[1:3]])
+            elif line.startswith('g '): group = line.split()[1]
+            elif line.startswith('f '):
+                idx = [p.split('/') for p in line.split()[1:]]
+                F.append([int(p[0])-1 for p in idx]); FT.append([int(p[1])-1 for p in idx]); G.append(group)
     return np.array(V), np.array(VT), F, FT, G
 
 _cache = {}
@@ -46,7 +48,7 @@ def target(rel):
     with gzip.open(path, 'rt') as f:
         for line in f:
             s = line.split()
-            if len(s) == 4 and not line.startswith('#'):
+            if len(s) == 4 and not s[0].startswith('#'):
                 ids.append(int(s[0])); d.append([float(x) for x in s[1:]])
     _cache[rel] = (np.array(ids, dtype=int), np.array(d).reshape(-1, 3))
     return _cache[rel]
@@ -68,7 +70,8 @@ def weights(p):
     hei = {'minheight': max(0, 1-2*h), 'maxheight': max(0, 2*h-1)}
     pro = {'uncommonproportions': max(0, 1-2*pr), 'idealproportions': max(0, 2*pr-1)}
     race = {k: p[k] for k in ('african', 'asian', 'caucasian')}
-    s = sum(race.values()); race = {k: v/s for k, v in race.items()}
+    s = sum(race.values())
+    race = {k: (v/s if s else 1/len(race)) for k, v in race.items()}
     for r, rv in race.items():
         for gk, gv in gen.items():
             for ak, av in age.items():
@@ -98,14 +101,16 @@ def build(p, extra=()):
     return V*.1, VT, F, FT, G   # decimetres to metres
 
 def groups():
-    return json.load(open(os.path.join(DATA, 'mesh_metadata', 'basemesh_vertex_groups.json')))
+    with open(os.path.join(DATA, 'mesh_metadata', 'basemesh_vertex_groups.json')) as f:
+        return json.load(f)
 
 def members(name, g=None):
     g = g or groups()
     return np.concatenate([np.arange(a, b+1) for a, b in g[name]])
 
 def joints(V, rig='game_engine'):
-    r = json.load(open(os.path.join(DATA, 'rigs', 'standard', 'rig.%s.json' % rig)))
+    with open(os.path.join(DATA, 'rigs', 'standard', 'rig.%s.json' % rig)) as f:
+        r = json.load(f)
     g = groups()
     def where(spec):
         s = spec['strategy']
@@ -116,10 +121,12 @@ def joints(V, rig='game_engine'):
     return {b: (where(d['head']), where(d['tail']), d['parent']) for b, d in r.items()}
 
 def skin(rig='game_engine'):
-    return json.load(open(os.path.join(DATA, 'rigs', 'standard', 'weights.%s.json' % rig)))['weights']
+    with open(os.path.join(DATA, 'rigs', 'standard', 'weights.%s.json' % rig)) as f:
+        return json.load(f)['weights']
 
 def read_glb(path):
-    f = open(path, 'rb').read()
+    with open(path, 'rb') as fp:
+        f = fp.read()
     n = struct.unpack('<I', f[12:16])[0]
     j = json.loads(f[20:20+n]); b0 = 20+n
     m = struct.unpack('<I', f[b0:b0+4])[0]
@@ -167,20 +174,24 @@ def frame(primary, secondary):
 def bone_matrix(H, T, h, t, sec_src=None, sec_dst=None, girth=1.0):
     a, b = T-H, t-h
     if sec_src is None:
-        # Minimal rotation from a to b.
+        # Minimal rotation from a to b (handles parallel and 180-degree opposite vectors).
         u, w = unit(a), unit(b); c = np.cross(u, w); d = np.dot(u, w)
-        if np.linalg.norm(c) < 1e-8: R = np.eye(3)
+        ref = np.array([1., 0., 0.]) if abs(u[0]) < 0.9 else np.array([0., 1., 0.])
+        if d > 1 - 1e-8:
+            R = np.eye(3)
+        elif d < -1 + 1e-8:
+            axis = unit(np.cross(u, ref))
+            R = 2*np.outer(axis, axis) - np.eye(3)
         else:
             K = np.array([[0, -c[2], c[1]], [c[2], 0, -c[0]], [-c[1], c[0], 0]])
             R = np.eye(3)+K+K@K*(1/(1+d))
-        Fs = frame(a, np.cross(a, [0.123, 0.456, 0.789]))  # any frame around a
+        Fs = frame(a, ref)  # any well-conditioned frame around a
     else:
         Fs, Fd = frame(a, sec_src), frame(b, sec_dst)
         R = Fd@Fs.T
     s = np.linalg.norm(b)/np.linalg.norm(a)
     # Scale along the bone, keep (or set) girth across it, in the source frame.
-    Fa = frame(a, sec_src if sec_src is not None else np.cross(a, [0.123, 0.456, 0.789]))
-    S = Fa@np.diag([s, girth, girth])@Fa.T
+    S = Fs@np.diag([s, girth, girth])@Fs.T
     M = np.eye(4); M[:3, :3] = R@S; M[:3, 3] = h-(R@S)@H
     return M
 
@@ -190,7 +201,8 @@ def similarity(src_pts, dst_pts, src_axes, dst_axes, scale):
     return M
 
 def obj_points(path):
-    return np.array([l.split()[1:4] for l in open(path) if l.startswith('v ')], float)
+    with open(path) as f:
+        return np.array([l.split()[1:4] for l in f if l.startswith('v ')], float)
 
 def fill(loop, P):
     """Close a boundary loop with rings shrinking to its centre: new points, triangles."""
@@ -214,7 +226,8 @@ def fill(loop, P):
 
 def ict_head(kit, face):
     """The ICT face and head-and-neck (cm, +Y up, +Z forward) with eyes and lips closed."""
-    P = obj_points(os.path.join(kit, 'generic_neutral_mesh.obj'))
+    neutral_path = os.path.join(kit, 'generic_neutral_mesh.obj')
+    P = obj_points(neutral_path)
     N0 = P.copy()
     ident = face.get('identity', {})
     if isinstance(ident, list): ident = dict(enumerate(ident))
@@ -224,13 +237,13 @@ def ict_head(kit, face):
         if w: P += w*(obj_points(os.path.join(kit, name+'.obj'))-N0)
     eyes = P[21451:23021].mean(0), P[23021:24591].mean(0)
     polys = []
-    for l in open(os.path.join(kit, 'generic_neutral_mesh.obj')):
-        if l.startswith('f '): polys.append([int(q.split('/')[0])-1 for q in l.split()[1:]])
+    with open(neutral_path) as f:
+        for l in f:
+            if l.startswith('f '): polys.append([int(q.split('/')[0])-1 for q in l.split()[1:]])
     polys = polys[:11144]  # the face, then the head and neck
     tris = []
     for f in polys: tris += [f[:3]] if len(f) == 3 else [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]
     # Boundary loops: two eyes, the lips, and the base of the neck (left open).
-    from collections import Counter, defaultdict
     edges = Counter()
     for f in polys:
         for a, b in zip(f, f[1:]+f[:1]): edges[(a, b)] += 1
@@ -239,8 +252,10 @@ def ict_head(kit, face):
     for v in nxt:
         if v in seen: continue
         loop = [v]; seen.add(v)
-        while nxt[loop[-1]] not in seen: loop.append(nxt[loop[-1]]); seen.add(loop[-1])
-        loops.append(loop)
+        while loop[-1] in nxt and nxt[loop[-1]] not in seen:
+            loop.append(nxt[loop[-1]]); seen.add(loop[-1])
+        if loop[-1] in nxt and nxt[loop[-1]] == loop[0]:
+            loops.append(loop)
     P = P[:11248]
     for loop in loops:
         if P[loop][:, 1].min() < -12: continue   # the neck stays open under the collar
@@ -249,7 +264,8 @@ def ict_head(kit, face):
     return P, np.array(tris), eyes
 
 def main(rig_path, person_path, out_path, kit=None):
-    person = json.load(open(person_path))
+    with open(person_path) as f:
+        person = json.load(f)
     j, bin_ = read_glb(rig_path)
     names, world, rig = rig_joints(j, bin_)
     V, VT, F, FT, G = build(person['macro'], person.get('targets', {}).items())
@@ -309,9 +325,10 @@ def main(rig_path, person_path, out_path, kit=None):
         dst_mid = (el+er)/2; dst_mid[1] += face.get('raise', 0)/1000
         k = np.linalg.norm(el-er)/np.linalg.norm(eL-eR)*person.get('head_scale', 1)
         a = np.radians(face.get('pitch', 0))
-        up = np.array([0, np.cos(a), np.sin(a)])
+        F_rig = frame(el-er, np.array([0., 1., 0.]))
+        up = np.cos(a)*F_rig[:, 1] + np.sin(a)*F_rig[:, 2]
         M = similarity((eL+eR)/2, dst_mid, (np.array([1., 0, 0]), np.array([0, 1., 0])),
-                       (np.array([1., 0, 0]), up), k)
+                       (el-er, up), k)
         Q = (np.c_[Q, np.ones(len(Q))]@M.T)[:, :3]
         # Each new point takes the weights of the nearest MakeHuman head and neck points.
         near = np.where(np.isin(dominant, ['head', 'neck', 'spine_03']))[0]
@@ -324,7 +341,7 @@ def main(rig_path, person_path, out_path, kit=None):
         base = len(out)
         out = np.r_[out, Q]; Wn2 = np.r_[Wn2, Wq]
         hidden = np.r_[hidden, np.zeros(len(Q), bool)]
-        tris = [t for t in tris if not hidden[list(t)].any()] + (T+base).tolist()
+        tris += (T+base).tolist()
     tris = [t for t in tris if not hidden[list(t)].any()]
     used = sorted({i for t in tris for i in t})
     remap = -np.ones(len(out), int); remap[used] = np.arange(len(used))
@@ -333,8 +350,15 @@ def main(rig_path, person_path, out_path, kit=None):
     rig_index = {n: i for i, n in enumerate(names)}
     Wu = Wn2[used]
     order = np.argsort(-Wu, 1)[:, :4]
-    JW = np.take_along_axis(Wu, order, 1); JW /= JW.sum(1, keepdims=True)
+    JW = np.take_along_axis(Wu, order, 1)
     JI = np.vectorize(lambda k: rig_index[MAP[bones[k]]])(order).astype(np.uint16)
+    jw_sum = JW.sum(1, keepdims=True)
+    zero = jw_sum[:, 0] == 0
+    if zero.any():
+        JW[zero, 0] = 1.0
+        JI[zero, 0] = rig_index[MAP['Root']]
+        jw_sum[zero] = 1.0
+    JW /= jw_sum
     JI[JW == 0] = 0
     # Normals.
     N = np.zeros_like(P); a, b, c = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]
@@ -345,7 +369,6 @@ def main(rig_path, person_path, out_path, kit=None):
     print(out_path, len(P), 'vertices', len(I), 'triangles')
 
 def write(j, bin_, out_path, P, N, JI, JW, I, grey):
-    import copy
     j = copy.deepcopy(j)
     blob = bytearray()
     views, accs = [], []
@@ -369,8 +392,11 @@ def write(j, bin_, out_path, P, N, JI, JW, I, grey):
         blob += bytes(-len(blob) % 4)
         views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(data))); blob += data
         a['bufferView'] = len(views)-1; accs.append(a); return len(accs)-1
+    j['skins'] = [j['skins'][0]]
     j['skins'][0]['inverseBindMatrices'] = copy_acc(j['skins'][0]['inverseBindMatrices'])
     j.pop('animations', None)
+    j.pop('extensionsUsed', None)
+    j.pop('extensionsRequired', None)
     # A grey colour map: the game samples it only to shade the hands and legs.
     # Not solid: a solid map would be folded into a factor when packed.
     noise = np.random.default_rng(7).normal(0, 6, (16, 16))
@@ -387,7 +413,8 @@ def write(j, bin_, out_path, P, N, JI, JW, I, grey):
     js = json.dumps(j, separators=(',', ':')).encode(); js += b' '*(-len(js) % 4)
     out = struct.pack('<III', 0x46546C67, 2, 12+8+len(js)+8+len(blob))
     out += struct.pack('<II', len(js), 0x4E4F534A)+js+struct.pack('<II', len(blob), 0x004E4942)+bytes(blob)
-    open(out_path, 'wb').write(out)
+    with open(out_path, 'wb') as f:
+        f.write(out)
 
 def png(grey):
     """An 8-bit RGB PNG of a 2D grey array."""
