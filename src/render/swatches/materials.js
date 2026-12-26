@@ -152,12 +152,26 @@ function paper({ground, strokes, crumble}) {
   crumble(99, 1.3, 13, -29, 36, 9, 17)
 }
 
-function asphalt({ground, strokes, crumble}) {
+function asphalt({ground, strokes, crumble, random, signed, chip}) {
   ground(16, 35, 17, 51, 12)
   strokes(171, 118, 23, -.025, .13, true, 26, 42, 24, 58, .72)
   strokes(156, 57, 8, -.23, .48, false, 18, 32, 22, 37, .62)
   crumble(1160, 2.3, 24, 54, 43, 53, 44)
   crumble(786, 1.51, 19, -49, -38, -51, -38)
+  // Tar seams with a chipped, sunlit edge. Painted once into the existing
+  // relief and gloss plates so the fine aggregate filters out at speed.
+  for (let i=0; i<7; i++) {
+    let x=random()*size, y=random()*size, angle=random()*Math.PI*2
+    const length=28+random()*60
+    for (let j=0; j<length; j++) {
+      angle+=signed()*.34
+      x+=1.4*Math.cos(angle)
+      y+=1.4*Math.sin(angle)
+      const width=.6+random()*.7
+      chip(x+1,y-1,width,17,9,11,4,.1)
+      chip(x,y,width,-31,-8,-28,32,.18)
+    }
+  }
 }
 
 function sand({ground, strokes, crumble}) {

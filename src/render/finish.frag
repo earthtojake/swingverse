@@ -172,47 +172,53 @@ void main(){
   vec2 coord=gl_FragCoord.xy;
   float grain=hash(coord);
   if(paint>.001)col=rush(col,p,z,grain);
-  // Edge registration. Keep line weight on the foreground of a depth step.
-  // One pen for every screen: its width is a share of the picture's
-  // height, never less than a pixel.
-  float nib=clamp(stepSize.x>stepSize.y?.00091/stepSize.x:.00091/stepSize.y,.95,2.2);
-  vec2 ix=px*vec2(1.04,1.15)*nib;
-  vec2 ex=vec2(ix.x,0.),ey=vec2(0.,ix.y);
-  vec4 Z=vec4(meters(p-ex),meters(p+ex),meters(p-ey),meters(p+ey));
-  filmDepths=Z;
-  float edges=max(max(Z.x,Z.y),max(Z.z,Z.w))/max(.05,z)-1.;
-  // A flat wall is a straight line in reciprocal depth, so the second
-  // difference is zero across it and jumps where two faces meet.
-  // The corner that points at us catches light. The one that turns
-  // away, and every outline, takes ink.
-  vec4 R=1./max(Z,vec4(.05));
-  float fold=(R.x+R.y+R.z+R.w-4./max(.05,z))*z/(stepSize.y*1.1*nib);
-  float behind=step(min(min(Z.x,Z.y),min(Z.z,Z.w)),z*.985);
-  float reach=1.-smoothstep(26.,92.,z);
-  // The contour is heaviest on the side away from the sun.
-  vec2 away=-sunRay.xy*inversesqrt(dot(sunRay.xy,sunRay.xy)+.0001);
-  vec4 step4=smoothstep(vec4(.07),vec4(.3),Z/max(.05,z)-1.);
-  float lee=dot(step4,.4+.6*max(vec4(0.),vec4(-away.x,away.x,-away.y,away.y)));
-  float outline=min(1.,lee)*(1.-smoothstep(38.,120.,z));
-  float crease=smoothstep(.34,.8,fold)*(1.-behind)*reach*step(edges,.07);
-  float arris=smoothstep(.3,.75,-fold)*(1.-behind)*reach*step(edges,.07);
-  float figure=actorMask*(1.-smoothstep(2.,26.,z));
-  crease=mix(crease,smoothstep(1.3,3.2,fold)*(1.-behind),figure);
-  arris*=1.-figure;
-  if(figure>.01){
-    // The runner is drawn with a finer rule than the street. A step of
-    // a few centimetres is a line, so an arm reads against the body, a
-    // hand against the leg and the jaw against the collar.
-    float grainSize=z*2.*invProj[1].y*stepSize.y*nib;
-    float least=max(.032,5.*grainSize);
-    vec4 gap=smoothstep(vec4(least),vec4(least*2.4),Z-z);
-    float limb=dot(gap,.45+.55*max(vec4(0.),vec4(-away.x,away.x,-away.y,away.y)));
-    outline=max(outline,min(1.,limb)*figure);
+  // The last outline fades to zero at 120 m. Creases end at 92 m and
+  // edgeActor reads filmDepths only within 23 m. Leave the skyline's
+  // lighting, halftone and colour passes intact.
+  float inking=0.,glint=0.;
+  if(z<120.){
+    // Edge registration. Keep line weight on the foreground of a depth step.
+    // One pen for every screen: its width is a share of the picture's
+    // height, never less than a pixel.
+    float nib=clamp(stepSize.x>stepSize.y?.00091/stepSize.x:.00091/stepSize.y,.95,2.2);
+    vec2 ix=px*vec2(1.04,1.15)*nib;
+    vec2 ex=vec2(ix.x,0.),ey=vec2(0.,ix.y);
+    vec4 Z=vec4(meters(p-ex),meters(p+ex),meters(p-ey),meters(p+ey));
+    filmDepths=Z;
+    float edges=max(max(Z.x,Z.y),max(Z.z,Z.w))/max(.05,z)-1.;
+    // A flat wall is a straight line in reciprocal depth, so the second
+    // difference is zero across it and jumps where two faces meet.
+    // The corner that points at us catches light. The one that turns
+    // away, and every outline, takes ink.
+    vec4 R=1./max(Z,vec4(.05));
+    float fold=(R.x+R.y+R.z+R.w-4./max(.05,z))*z/(stepSize.y*1.1*nib);
+    float behind=step(min(min(Z.x,Z.y),min(Z.z,Z.w)),z*.985);
+    float reach=1.-smoothstep(26.,92.,z);
+    // The contour is heaviest on the side away from the sun.
+    vec2 away=-sunRay.xy*inversesqrt(dot(sunRay.xy,sunRay.xy)+.0001);
+    vec4 step4=smoothstep(vec4(.07),vec4(.3),Z/max(.05,z)-1.);
+    float lee=dot(step4,.4+.6*max(vec4(0.),vec4(-away.x,away.x,-away.y,away.y)));
+    float outline=min(1.,lee)*(1.-smoothstep(38.,120.,z));
+    float crease=smoothstep(.34,.8,fold)*(1.-behind)*reach*step(edges,.07);
+    float arris=smoothstep(.3,.75,-fold)*(1.-behind)*reach*step(edges,.07);
+    float figure=actorMask*(1.-smoothstep(2.,26.,z));
+    crease=mix(crease,smoothstep(1.3,3.2,fold)*(1.-behind),figure);
+    arris*=1.-figure;
+    if(figure>.01){
+      // The runner is drawn with a finer rule than the street. A step of
+      // a few centimetres is a line, so an arm reads against the body, a
+      // hand against the leg and the jaw against the collar.
+      float grainSize=z*2.*invProj[1].y*stepSize.y*nib;
+      float least=max(.032,5.*grainSize);
+      vec4 gap=smoothstep(vec4(least),vec4(least*2.4),Z-z);
+      float limb=dot(gap,.45+.55*max(vec4(0.),vec4(-away.x,away.x,-away.y,away.y)));
+      outline=max(outline,min(1.,limb)*figure);
+    }
+    // Press harder in shade and lift the pen in full light.
+    float pen=mix(1.,.34,smoothstep(.3,.72,y))*(.82+.18*grain);
+    inking=press.x*clamp(outline*(.5+.5*reach)+.7*crease,0.,1.)*mix(pen,1.22,.7*figure);
+    glint=press.x*arris*smoothstep(.16,.5,y)*(1.-night)*(1.-actorMask);
   }
-  // Press harder in shade and lift the pen in full light.
-  float pen=mix(1.,.34,smoothstep(.3,.72,y))*(.82+.18*grain);
-  float inking=press.x*clamp(outline*(.5+.5*reach)+.7*crease,0.,1.)*mix(pen,1.22,.7*figure);
-  float glint=press.x*arris*smoothstep(.16,.5,y)*(1.-night)*(1.-actorMask);
   vec2 q=coord*clamp(1100.*px.y,.68,1.4);
   mat2 tilt=mat2(.765,.644,-.644,.765);
   vec2 page=tilt*q;
