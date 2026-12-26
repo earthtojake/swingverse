@@ -8,26 +8,33 @@ export const sightX = .26
 
 // Aim from the eye, then fly from the wrist. Both the web and the drone
 // sweep the city between ticks. Only the motor moves the player.
-export function patrol(motor,burst=()=>{}) {
+export function patrol(motor,burst=()=>{},street=null) {
   const {position:p,velocity:v,action,geo} = motor
   const chest = new Vector3(), aim = new Vector3(), delta = new Vector3(), end = new Vector3()
   const drone = {p:new Vector3(),v:new Vector3(),aim:new Vector3(),active:false}
   const shot = {tip:new Vector3(),dir:new Vector3(),state:'off',age:0}
   const hitTest = {}, hitch = new Vector3(), axle = new Vector3(0,1,0)
-  let vehicle
-  const run = {drone,shot,active:false,score:0,hits:0,message:'',punch:0,step,reset}
+  let vehicle,tether,struck
+  const run = {drone,shot,street,active:false,score:0,hits:0,message:'',punch:0,step,reset}
+  const relative=new Vector3(), previous=new Vector3(), change=new Vector3(), lastChest=new Vector3()
+  const aimHit={}
+  let pressing=false,held=0,braking=false,queuedHold=null
   let notice = 0, next = 0, wave = 0
 
   function say(text,duration=1.6) {
     run.message = text
     notice = duration
   }
-  function reset() {
+  function reset(restart=true) {
+    if (restart) street?.reset()
     drone.active = run.active = false
     run.score = run.hits = run.punch = next = notice = wave = 0
     run.message = ''
     shot.state = 'off'
     vehicle = null
+    tether = null
+    pressing=braking=false
+    queuedHold=null
     action.punch = action.firing = 0
   }
   function spawn(camera) {
@@ -130,13 +137,52 @@ export function patrol(motor,burst=()=>{}) {
       }
     }
   }
+  // Lead only at launch. The web can still miss if the runner changes
+  // direction, and the first solid along the wrist's path takes the hit.
+  function lead(camera,wrist) {
+    let target=street.target
+    const car=street.kind==='car'
+    const solid=aimHit.solid
+    if (solid?.dynamic && !(car && target.matches(solid))) return
+    if (!car) {
+      let best=Infinity
+      for (const npc of street.runners) {
+        if (npc.secured) continue
+        delta.subVectors(npc.p,camera.position)
+        const depth=delta.dot(aim)
+        if (depth<=0 || depth>range+8) continue
+        const error=delta.addScaledVector(aim,-depth).length()/(.62+.028*depth)
+        if (error>1 || error>=best || geo.occluded(camera.position,npc.p)) continue
+        best=error
+        target=npc
+      }
+      if (!Number.isFinite(best)) return
+    } else {
+      delta.subVectors(target.p,camera.position)
+      const along=delta.dot(aim)
+      if (along<0 || along>range+8) return
+      const width=1.35+.028*along
+      if (delta.addScaledVector(aim,-along).lengthSq()>width*width) return
+    }
+    let flight=wrist.distanceTo(target.p)/webSpeed
+    for (let i=0;i<3;i++) {
+      end.copy(target.p).addScaledVector(target.v,flight)
+      flight=wrist.distanceTo(end)/webSpeed
+    }
+    return true
+  }
   function fire(camera,wrist) {
     vehicle=null
+    tether=null
+    pressing=true
+    held=0
+    braking=false
     shot.state='flying'
     shot.age=0
     shot.tip.copy(wrist)
+    shot.targeted=false
     end.copy(camera.position).addScaledVector(aim,range)
-    const distance = geo.cast(camera.position,end,.035)
+    const distance = geo.cast(camera.position,end,.035,true,0,aimHit)
     end.copy(camera.position).addScaledVector(aim,distance)
     // A small cone compensates for the shoulder camera. A wall still
     // intercepts the actual projectile before the target.
@@ -145,17 +191,61 @@ export function patrol(motor,burst=()=>{}) {
       const along = delta.dot(aim)
       if (along>0 && along<distance && delta.addScaledVector(aim,-along).length()<radius+along*.04)
         end.copy(drone.p)
+    } else if (street?.target && !street.result) {
+      for (const npc of street.runners) npc.shotDistance=chest.distanceTo(npc.p)
+      shot.targeted=!!lead(camera,wrist)
     }
     shot.dir.subVectors(end,wrist).normalize()
-    shot.left=Math.min(range,end.distanceTo(wrist)+.2)
+    shot.left=shot.targeted ? range : Math.min(range,end.distanceTo(wrist)+.2)
+  }
+  // Closest approach in the target's frame, including motion between ticks.
+  function crossed(a,b,reach) {
+    change.subVectors(b,a)
+    const along=clamp(-a.dot(change)/(change.lengthSq()||1),0,1)
+    return change.multiplyScalar(along).add(a).lengthSq()<reach*reach
+  }
+  function catchRunner(clear) {
+    let runner,nearest=Infinity
+    for (const npc of street.runners) {
+      if (npc.secured) continue
+      previous.subVectors(shot.tip,npc.previous)
+      relative.copy(shot.tip).addScaledVector(shot.dir,clear).sub(npc.p)
+      const distance=previous.lengthSq()
+      if (distance>=nearest || !crossed(previous,relative,.65) || geo.occluded(shot.tip,npc.p)) continue
+      runner=npc
+      nearest=distance
+    }
+    if (!runner) return false
+    shot.tip.copy(runner.p)
+    street.web(runner,shot.dir,runner.shotDistance)
+    tether=runner.snared?runner:null
+    shot.state=tether?'snared':'fade'
+    shot.age=0
+    burst('burst',shot.tip,1)
+    return true
+  }
+  // A nearby hit can arrive before the button is released. A distant one
+  // may land long after release. Only the length of the press decides.
+  function brakeOnTap() {
+    if (!braking || pressing) return
+    braking=false
+    if (held<.18) street.brake()
   }
   function web(dt,input) {
     if (shot.state==='off') return
+    if (pressing) {
+      if (input.shoot) held+=dt
+      else {
+        pressing=false
+        brakeOnTap()
+      }
+    }
     shot.age+=dt
     if (shot.state==='flying') {
       const travel=Math.min(webSpeed*dt,shot.left)
       end.copy(shot.tip).addScaledVector(shot.dir,travel)
       const clear=geo.cast(shot.tip,end,.055,false,0,hitTest)
+      if (street?.kind==='runner' && !street.result && catchRunner(clear)) return
       if (drone.active) {
         delta.subVectors(drone.p,shot.tip)
         const along=clamp(delta.dot(shot.dir),0,clear)
@@ -177,6 +267,10 @@ export function patrol(motor,burst=()=>{}) {
           if (hitTest.solid?.dynamic) {
             vehicle=hitTest.solid
             hitch.subVectors(shot.tip,vehicle).applyAxisAngle(axle,-vehicle.yaw)
+            if (street?.kind==='car' && street.car.matches(vehicle)) {
+              braking=true
+              brakeOnTap()
+            }
           }
         }
       }
@@ -187,6 +281,15 @@ export function patrol(motor,burst=()=>{}) {
       return
     }
     if (shot.state==='caught') shot.tip.copy(drone.p)
+    if (shot.state==='snared') {
+      shot.tip.copy(tether.p)
+      if (!pressing || !tether.snared || !street.target || input.dive ||
+          chest.distanceTo(shot.tip)>range+12 || geo.occluded(chest,shot.tip) || !tether.pull(dt)) {
+        shot.state='fade'
+        shot.age=0
+      }
+      return
+    }
     if (vehicle) {
       end.copy(hitch).applyAxisAngle(axle,vehicle.yaw).add(vehicle)
       // A route can wrap or leave the traffic grid between ticks.
@@ -203,7 +306,7 @@ export function patrol(motor,burst=()=>{}) {
         (shot.state==='caught' && !drone.active) || geo.occluded(chest,shot.tip,vehicle?.id)) {
       shot.state='fade'
       shot.age=0
-    } else if (shot.state==='stuck' && span>2 && shot.age>.08) {
+    } else if (shot.state==='stuck' && span>2 && shot.age>.08 && (!braking || held>=.18)) {
       delta.normalize()
       const pull = clamp((span-2)*3-v.dot(delta),0,91*dt)
       v.addScaledVector(delta,pull)
@@ -214,25 +317,52 @@ export function patrol(motor,burst=()=>{}) {
     if (notice>0 && (notice-=dt)<=0) run.message=''
     if (input.patrol) {
       const start=!run.active
-      reset()
+      reset(false)
       run.active=start
       if (!start) say('Patrol ended')
     }
-    if (input.strike && !run.punch) run.punch=.36
+    street?.step(dt,camera,!run.active && !input.touchOnly)
+    if (input.strike && !run.punch) {
+      run.punch=.36
+      struck=false
+    }
     if (!run.active && !run.punch && !input.shootDown && shot.state==='off') {
       action.firing=action.punch=0
       return
     }
+    lastChest.copy(chest)
     chest.copy(p).y+=1.13
     camera.updateWorldMatrix(true,false)
     aim.set(sightX,0,.5).unproject(camera).sub(camera.position).normalize()
     if (run.active && !drone.active && (next-=dt)<=0) spawn(camera)
-    if (input.shootDown) fire(camera,wrist)
+    // A double tap can be faster than the flight of the first web.
+    // Let it land before reusing the wrist and ribbon for the next shot.
+    if (!street?.target || street.result) queuedHold=null
+    if (shot.state==='flying' && shot.targeted && street?.target && !street.result) {
+      if (input.shootDown) queuedHold=0
+      if (queuedHold!==null && input.shoot) queuedHold+=dt
+    } else if (input.shootDown || queuedHold!==null) {
+      fire(camera,wrist)
+      held=queuedHold??0
+      queuedHold=null
+    }
     web(dt,input)
     if (run.punch>0) {
-      const previous=run.punch
-      run.punch=Math.max(0,previous-dt)
-      if (previous>.24 && run.punch<=.24 && drone.active) {
+      if (street?.kind==='runner' && !street.result && run.punch<=.30 && run.punch>=.14) {
+        for (const npc of street.runners) {
+          if (npc.secured || struck) continue
+          previous.subVectors(lastChest,npc.previous)
+          relative.subVectors(chest,npc.p)
+          if (crossed(previous,relative,2.65) && change.dot(aim)<.1 && !geo.occluded(chest,npc.p)) {
+            street.strike(npc)
+            struck=true
+            burst('impact',npc.p,.8)
+          }
+        }
+      }
+      const remaining=run.punch
+      run.punch=Math.max(0,remaining-dt)
+      if (remaining>.24 && run.punch<=.24 && drone.active) {
         delta.subVectors(drone.p,chest)
         if (delta.length()<2.65 && delta.normalize().dot(aim)>.15 && !geo.occluded(chest,drone.p)) hit(3)
       }

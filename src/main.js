@@ -49,6 +49,8 @@ const message=document.getElementById('dawn-message')
 const percent=document.getElementById('dawn-percent')
 const stageLine=document.getElementById('dawn-stage')
 const params=new URLSearchParams(location.search)
+const demo=params.get('encounter')
+const practice=demo==='runner'||demo==='pair'||demo==='car'
 const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
 const live=proof&&params.has('live')
@@ -225,6 +227,10 @@ function realtime(ctx,game,wardrobe){
   const looking=()=>lookOf(wardrobe)
   const stats=playStats(looking)
   const {state,race}=game
+  game.encounter.street.cue=(event,p)=>{
+    if (event==='clear') sound.effect((bell,out)=>chime(bell,out,2,true))
+    else sound.effect((bell,out)=>alarm(bell,out,p.clone().project(ctx.camera).x))
+  }
   // Jelly Games' card (jelly/), in a build that has it, once loaded, and the
   // seconds of play on this visit, which it asks for.
   let jelly=null,played=0
@@ -367,7 +373,10 @@ function realtime(ctx,game,wardrobe){
       if(courses?.racing)courseAttempts?.restart()
       if(courses?.retry())return resume()
       heard();attempts?.restart();stats?.reset();game.summit()
-      if(freeStart)race.roam()
+      if(freeStart){
+        race.roam()
+        if (practice) game.practice(demo)
+      }
       resume()
     },
     // Make a course, from the pause menu (game/courses).
@@ -662,6 +671,24 @@ function realtime(ctx,game,wardrobe){
   })
   fit()
   sync()
+  // A practice chase should still be waiting when the player returns to
+  // the tab after the city has loaded. R replays it immediately.
+  let waiting=practice && game.roaming && ui.device!=='touch' && !gfx.coarse
+  let startPractice
+  if (waiting) {
+    const label=demo==='car'?'Getaway car':demo==='pair'?'Two robbers':'Street robbery'
+    const clear=ui.say(label+' · Click or move to start',3600000)
+    function begin(){
+      waiting=false
+      clear?.()
+      prev=lastStep=performance.now()
+      removeEventListener('pointerdown',begin)
+      removeEventListener('keydown',begin)
+    }
+    addEventListener('pointerdown',begin)
+    addEventListener('keydown',begin)
+    startPractice=begin
+  }
   function paint(now){
     if(lost)return
     const called=performance.now()
@@ -679,6 +706,10 @@ function realtime(ctx,game,wardrobe){
     now=Math.max(now,prev)
     const elapsed=(now-prev)*.001
     prev=now
+    if (waiting) {
+      if (ui.device!=='gamepad') return
+      startPractice()
+    }
     if((state.paused||!elapsed)&&!refresh&&!resize)return
     // The way to a spot picked on the big map draws the frame, until there.
     if(trip&&courses?.holds){trip.note?.();trip=null}
@@ -718,6 +749,7 @@ function realtime(ctx,game,wardrobe){
       // The view follows by itself, when the player has asked it to.
       game.lens.assist=assist.on
       const input=ui.read()
+      input.touchOnly=ui.device==='touch'
       if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive||input.shoot||input.boost||input.patrol||input.strike)){
         moved=true
         report?.stage('input')
@@ -761,7 +793,7 @@ function realtime(ctx,game,wardrobe){
     refresh=false
     ui.sync({sound:sound.on,music:sound.music,roaming:game.roaming,
       boundary:game.motor.action.boundary,crossing:!!game.motor.action.crossing})
-    if(game.roaming)ui.menu.combat(game.encounter)
+    if(game.roaming)ui.menu.combat(game.encounter,ctx.camera)
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
     frame.render=perf.now()-drawing
@@ -1012,6 +1044,7 @@ async function start(){
   if(!proof){
     game.summit()
     game.race.roam()
+    if (practice && !touch) game.practice(demo)
   }
   report?.phase('draws')
   await ctx.step('programs')
@@ -1130,5 +1163,25 @@ function chime(bell,out,index,last){
     gain.gain.exponentialRampToValueAtTime(.0001,at+delay+length)
     tone.connect(gain).connect(out)
     tone.start(at+delay); tone.stop(at+delay+length+.05)
+  }
+}
+
+// A short pair of falling alarm pulses, panned towards the street.
+function alarm(audio,out,side){
+  const pan=audio.createStereoPanner()
+  pan.pan.value=Math.max(-1,Math.min(1,side))
+  pan.connect(out)
+  for (const delay of [0,.21]) {
+    const start=audio.currentTime+delay
+    const tone=audio.createOscillator(),gain=audio.createGain()
+    tone.type='triangle'
+    tone.frequency.setValueAtTime(960,start)
+    tone.frequency.exponentialRampToValueAtTime(575,start+.13)
+    gain.gain.setValueAtTime(0,start)
+    gain.gain.linearRampToValueAtTime(.22,start+.008)
+    gain.gain.exponentialRampToValueAtTime(.0001,start+.19)
+    tone.connect(gain).connect(pan)
+    tone.start(start)
+    tone.stop(start+.2)
   }
 }

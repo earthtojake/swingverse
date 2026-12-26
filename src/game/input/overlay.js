@@ -5,6 +5,7 @@ import { fill } from './stub.js'
 import { markup as menuCard, key, SETTINGS, spoken, offered } from './menu.js'
 import { keeper } from './keep.js'
 import { sightX } from '../patrol.js'
+import { Vector3 } from 'three'
 
 const touch = (role, label) => `
   <button data-hold="${role}" type="button" aria-label="${label}">
@@ -15,6 +16,10 @@ function markup(options) {
   return `
     <div class="play">
       <div class="web-aim" aria-hidden="true"></div>
+      <div class="incident" aria-hidden="true" hidden>
+        <div class="alarm"><b>!</b><span></span></div>
+        <svg viewBox="0 0 32 22"><path d="M2 3 16 10 30 3 16 20Z"/></svg>
+      </div>
       <div class="patrol" role="status" hidden></div>
       <div class="cue">
         <div class="keys">
@@ -83,12 +88,63 @@ export function overlay(on, state, invoke, canPulse=false) {
   const target = get('.web-aim'), score = get('.patrol')
   target.style.left=(1+sightX)*50+'%'
   let lastAim, lastNote
-  function combat(run) {
-    const {drone,shot}=run
-    const aim = shot.state==='caught' || shot.state==='stuck' ? 'latched' :
+  const marker=get('.incident'),second=marker.cloneNode(true)
+  marker.after(second)
+  const markers=[marker,second].map(node=>({node,label:node.querySelector('span'),arrow:node.querySelector('svg')}))
+  const projected=new Vector3()
+  function pointTo({node,label,arrow},camera,position,title,arrival){
+    const metres=Math.round(camera.position.distanceTo(position))
+    projected.copy(position).applyMatrix4(camera.matrixWorldInverse)
+    projected.y+=1.1
+    // A target behind the camera goes to the edge you can turn towards.
+    if (projected.z>=0) {
+      projected.x=Math.sign(projected.x||1)*2
+      projected.y=0
+    } else projected.applyMatrix4(camera.projectionMatrix)
+    const scale=Math.max(1,Math.abs(projected.x)/.79,Math.abs(projected.y)/.68)
+    const x=projected.x/scale,y=-projected.y/scale
+    const angle=scale>1 ? Math.atan2(-x*camera.aspect,y) : 0
+    node.hidden=false
+    node.classList.toggle('new',arrival)
+    node.classList.toggle('near',!arrival && scale===1 && metres<34)
+    node.style.transform='translate('+50*(1+x)+'vw,'+50*(1+y)+'vh)'
+    arrow.style.transform='rotate('+angle+'rad)'
+    const text=title ? title+' · '+metres+' m' : ''
+    if (text!==label.textContent) label.textContent=text
+    return metres
+  }
+  function incident(street,camera){
+    if (!street?.target || street.result) {
+      if (!marker.hidden) marker.hidden=true
+      if (!second.hidden) second.hidden=true
+      return street?.message || ''
+    }
+    const car=street.kind==='car',pair=street.runners.length===2
+    const other=pair && street.runners.find(r=>r!==street.target && !r.secured)
+    const title=car?'Getaway':other?'2 robbers':pair?'1 left':'Robbery'
+    const metres=pointTo(markers[0],camera,street.target.p,title,street.arriving)
+    if (other) pointTo(markers[1],camera,other.p,'',false)
+    else if (!second.hidden) second.hidden=true
+    if (car) {
+      if (street.car.hits>=2) return 'Braking…'
+      if (metres>105) return 'Getaway · Close in to shoot'
+      if (street.car.hits===1) return 'Web again to stop the car'
+      return mode==='controller' ? 'D-pad right · Tap to brake · Hold to tow' :
+        'Getaway · Tap to brake · Hold to tow'
+    }
+    if (street.target.snared || other?.snared) return 'Tangled · Web again or strike'
+    if (pair) return other?'Stop both robbers · Web or strike':'One caught · Stop the other robber'
+    if (metres>105) return 'Robbery · Get within web range'
+    return mode==='controller' ? 'Robbery · D-pad right to web · L3 to strike' :
+      'Robbery · Click or Z to web · F to strike'
+  }
+  function combat(run,camera) {
+    const {drone,shot,street}=run
+    const aim = shot.state==='caught' || shot.state==='stuck' || shot.state==='snared' ? 'latched' :
       drone.active && drone.phase==='warn' ? 'danger' : ''
     if (aim!==lastAim) target.dataset.aim=lastAim=aim
-    const note = run.message || (run.active ?
+    const notice=incident(street,camera)
+    const note = notice || run.message || (run.active ?
       `Drones ${run.score}/3  ·  Hits taken ${run.hits}/3  ·  `+
         (aim==='danger' ? 'Dodge!' : drone.pinned>0 ? 'Webbed · Pull or strike' : 'Web ×3 or strike') : '')
     if (note!==lastNote) {

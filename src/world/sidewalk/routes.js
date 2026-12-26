@@ -122,7 +122,7 @@ function loop(edges,sign,seed){
 }
 
 function place(a,t){
-  const {path,length}=a.route
+  const {length}=a.route
   const distance=t*a.speed+a.offset+.739*sin(a.seed+t*.173)+.46*sin(a.seed*2+t*.131)
   a.phase=distance/(a.stride*a.scale)+a.seed
   a.phase-=Math.floor(a.phase)
@@ -130,6 +130,13 @@ function place(a,t){
   if(target<0)target+=length
   if(a.dir<0)target=length-target
   if(target>=length)target-=length
+  sampleWalk(a,target)
+}
+
+// A runner can stop, change speed and be pulled back along the same
+// pavement. Sample by metres travelled rather than by the crowd's clock.
+export function sampleWalk(a,target){
+  const {path,length}=a.route
   let start=0,end=path.length/step
   while(end-start>1){
     const mid=(start+end)>>1
@@ -478,6 +485,21 @@ export function routes(ctx,players,outside) {
   const sun=ctx.u?.sun?.value
   let frame=0
   person.radius=1.21
+  // Only inspect loops the camera has already brought into play. A local
+  // replay can ask for one particular block before its first frame.
+  ctx.visibleWalks=visit=>{
+    for(const g of resident)if(g.frame===frame&&!g.skip&&(!map||g.S.street!=null))visit(g)
+  }
+  ctx.replayWalk=(x,z)=>{
+    const g=map?map.near(x,z,2).find(b=>b.edges.some(e=>e.x===x&&e.z===z&&e.street!=null))
+      :grid.get(key(column(x),row(z)))
+    if(!g||g.skip)return
+    if(!g.people){
+      g.people=populate(g,ctx.crossing===true)
+      resident.add(g)
+    }
+    return g
+  }
   // One block in view: its people placed, and those in sight listed.
   function stroll(g,t,dt,pos,player,reset,sunset){
     if(!g.people){
@@ -542,15 +564,17 @@ export function routes(ctx,players,outside) {
         resident.delete(g)
       }
     }
-    if(guests.length){
+    if(guests.length||ctx.streetActors?.length){
       visitors.length=0
       for(const visit of guests)visit(t,dt,camera,player,visitors)
+      if(ctx.streetActors)for(const a of ctx.streetActors)visitors.push(a)
       person.radius=1.41
       for(const a of visitors){
         person.center.set(a.x,a.y+.9,a.z)
         a.distance=person.center.distanceToSquared(pos)
-        if(a.distance>far||!frustum.intersectsSphere(person))continue
-        a.coverage=visibility(a,pos,player)*(a.alpha??1)*smooth((far-a.distance)/(far*.247))
+        const limit=a.incident?Math.max(far,132**2):far
+        if(a.distance>limit||!frustum.intersectsSphere(person))continue
+        a.coverage=visibility(a,pos,player)*(a.alpha??1)*smooth((limit-a.distance)/(limit*.247))
         if(a.coverage>.001)list.push(a)
       }
       person.radius=1.21

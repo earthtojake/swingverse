@@ -32,6 +32,7 @@ export function prepare(s, raw, id, dynamic) {
   s.portal = raw.portal || 0
   s.id = id
   s.dynamic = dynamic
+  if (dynamic) s.getaway = raw.getaway
   s.cos = s.yaw ? Math.cos(s.yaw) : 1
   s.sin = s.yaw ? Math.sin(s.yaw) : 0
   const c = Math.abs(s.cos), q = Math.abs(s.sin)

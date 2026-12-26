@@ -130,7 +130,20 @@ function arms(a,d,s,p,t,beat,sip){
   const sway=.008*sin(t*1.57+s)
   let tilt=0,turn=0,roll=0,free=false
   // Wrist targets share the upper body's reference frame.
-  if(grip){
+  if(a.point&&s>0){
+    wrist.set(socket.x+.06,socket.y+.086+.044*sin(7*t),socket.z+.585)
+    tilt=-1.64
+  }else if(a.push&&s<0){
+    wrist.set(socket.x,socket.y-.18+.13*a.push,socket.z+.24+.35*a.push)
+    tilt=-1.41
+  }else if(a.bound){
+    wrist.set(.077*s,1.075+.046*s+.045*cos(12*t)*a.struggle,.248)
+    tilt=-1.46
+    turn=-.86*s
+  }else if(a.carry&&s>0){
+    wrist.set(socket.x+.147,socket.y-.486+.064*sin(tau*p),socket.z+.104-.122*cos(tau*p))
+    tilt=-.38
+  }else if(grip){
     wrist.set(s*(.17+.015*(d.girth-1)),1.258+.006*beat,.16*d.depth+.018).applyMatrix4(bones[1])
   }else if(prop==='guitar'){
     if(s>0){
@@ -367,7 +380,7 @@ export function pose(a,t,buffer,base) {
   spine.set(0,1.043,0).applyMatrix4(bones[0])
   const rotation=(walk?.217:.133)*step+.055*beat+conversation*.195*a.side+
     (waiting?a.partner*(.311*interest-.047)+.087*a.side*voice:0)
-  mount(1,0,1.043,spine,pitch+.016*beat-.081*attention,
+  mount(1,0,1.043,spine,pitch+.016*beat-.081*attention+(a.stagger||0),
     rotation+.26*attention*(a.lookSide??0),-roll+.014*beat-.083*a.aside)
   const reading=d.prop==='phone'||d.prop==='paper'||d.prop==='ticket'
   const music=d.prop==='guitar'

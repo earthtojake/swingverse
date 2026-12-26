@@ -27,13 +27,23 @@ You start in **free roam**. Press **Y** to start the city's timed course from th
 | Start or stop a drone patrol | J | D-pad down |
 | Cross to the far side when the prompt appears | B | D-pad left |
 
-Try X from the street, open the glider near the top of the jump and press W to build speed. Pull back on S to climb using that speed. A fresh swing, a dive, a jump or contact folds the wing. You can still use the usual Space zip.
+Try X from the street and open the glider near the top of the jump. Give it a moment to pick up speed. Let go of W to cruise, then look down at the street without steering the wing. A and D bank into a turn. Hold Shift to turn tighter. W trades height for speed and S spends that speed to climb. A fresh swing, a dive, a jump or contact folds the wing. You can still use the usual Space zip.
 
 Meet a building squarely on a swing and keep pressing into it. After the initial rush you can let go of the direction to hang on a flat wall, move sideways or down, or hold Shift to climb faster. You can keep E held through the catch. Release it and press again to swing off. Space kicks away and Q drops. A glancing pass stays a pass.
 
 Click once to capture the mouse. Aim the ring at a wall or vehicle and hold a shot to pull yourself toward it. A web on a drone works the other way around. Hold to reel it in and strike, or land three shots. A red line warns where it will charge. Move out of its path. Disable three drones before taking three hits to clear the patrol.
 
 The crossing restores horizontal speed from your approach. It releases any line and raises you if a roof is in the way. Manhattan may need a moment to load the far side. Touch keeps the original three action buttons.
+
+### Street encounters
+
+An alarm and a flashing exclamation mark point out an occasional robbery in free roam. If you swing past, follow the arrow at the edge of the screen to turn back. You can also keep going without a penalty. Races, drone patrols and touch-only play stay clear of these encounters.
+
+* **Bag snatch.** Aim at the runner carrying the orange bag. A close web wraps them up. Line up a wall behind them and you can pin them from farther away. Otherwise the web catches their legs for about 2.5 seconds. Hold to pull, fire again or sweep past with F before they get free.
+* **Two robbers.** Occasionally a second runner takes off the other way. Stop them in either order. Each gets an arrow until you catch them.
+* **Getaway car.** Look for a red sedan on the bridge or a marked stretch of open road. Tap to web its wheels. One hit slows it down, the next brings it to a stop. Hold instead to hitch a ride. Ordinary traffic still works as before.
+
+To try an encounter right away, add `?encounter=runner`, `?encounter=pair` or `?encounter=car` to the URL. Click to start. R repeats the encounter.
 
 ### Shared moves
 

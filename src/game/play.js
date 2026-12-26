@@ -5,6 +5,9 @@ import {createMotor} from './motor.js'
 import {createLens} from './camera.js'
 import {createFiber} from './fiber.js'
 import {patrol} from './patrol.js'
+import {incidents} from './incidents.js'
+import {runner,runnerStart} from './runner.js'
+import {getaway,getawayStart} from './getaway.js'
 import {equipment} from './equipment.js'
 import {createRoutes} from './routes.js'
 import {ends} from './dances.js'
@@ -67,7 +70,8 @@ export function play(ctx,asset,first){
   ctx.action=motor.action
   const lens=createLens(camera,motor,ctx)
   const fiber=createFiber(ctx)
-  const encounter=patrol(motor,ctx.flourish)
+  const street=incidents(motor,runner(ctx,motor),getaway(ctx,motor),runner(ctx,motor,true))
+  const encounter=patrol(motor,ctx.flourish,street)
   const kit=equipment(scene)
   // The city's race, or a course a player made in its place (course below).
   const own=createRoutes(ctx)
@@ -181,6 +185,18 @@ export function play(ctx,asset,first){
     state.summit=true
   }
 
+  // The local playtest links start on a known block and reuse normal physics.
+  function practice(kind) {
+    const start=kind==='car'?getawayStart(ctx):runnerStart(ctx)
+    if (!start) return false
+    reset(start)
+    own.roam({skipTitle:true})
+    if (start.velocity) motor.velocity.fromArray(start.velocity)
+    if (kind==='car') motor.action.soaring=true
+    street.practice(kind)
+    return true
+  }
+
   // Someone else takes the same place, pose and outfit. Without a model,
   // Rook from the scene pack.
   function swap(id,model,look){
@@ -214,5 +230,5 @@ export function play(ctx,asset,first){
   // drawn as the game's own character. The same one when they do play.
   const castOf=(id,model,look)=>build(id,model||asset,look)
   return {lens,get actor(){return actor},get playing(){return playing},swap,cast:castOf,castLater:later,uncast,motor,step,render,reset,summit,state,listen,race:own,web:fiber.dye,
-    course,encounter,get roaming(){return free()},get routes(){return routes},get t(){return t},get challengeOn(){return own.active},get finished(){return own.finished}}
+    course,encounter,practice,get roaming(){return free()},get routes(){return routes},get t(){return t},get challengeOn(){return own.active},get finished(){return own.finished}}
 }

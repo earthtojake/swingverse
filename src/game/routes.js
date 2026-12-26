@@ -90,9 +90,10 @@ export function createRoutes(ctx, own = chosen) {
     run.roaming = false
   }
   // Free roam after a finish: the course is off, and only a reset brings it back.
-  function roam() {
+  function roam({skipTitle=false}={}) {
     clear()
     run.roaming = true
+    if (skipTitle) run.hint = false
   }
 
   // The title card again, as another course gives way to this one.

@@ -567,3 +567,38 @@ body:has(.ink-controls dialog[open])::after {
   width:max-content;max-width:92vw;font:italic 800 18px/1.12 'Barlow Condensed',sans-serif;
   clip-path:polygon(1% 4%,100% 0,99% 96%,0 100%);pointer-events:none;
 }
+.ink-controls:not(.roaming) .incident {display:none}
+.ink-controls .incident {
+  position:absolute;left:0;top:0;pointer-events:none;
+  filter:drop-shadow(0 2px 1px #18162ea6);
+}
+.incident .alarm {
+  position:absolute;left:0;bottom:29px;translate:-50% 0;rotate:-2deg;
+  display:flex;align-items:center;width:max-content;
+  font:italic 800 17px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;
+  background:var(--night);color:var(--sheet);padding:3px;
+  clip-path:polygon(2% 0,100% 2%,98% 100%,0 97%);
+}
+.incident .alarm b {
+  display:grid;place-items:center;width:25px;height:26px;
+  background:var(--sun);color:var(--night);font:inherit;font-size:24px;
+}
+.incident .alarm span {padding:0 10px 0 7px}
+.incident.new .alarm b {background:var(--pop);color:white}
+.incident.new .alarm {scale:1.12}
+.incident.near .alarm,.incident+.incident span {display:none}
+.incident+.incident .alarm {bottom:21px}
+.incident+.incident .alarm b {height:20px;width:20px;font-size:18px}
+@media (prefers-reduced-motion:no-preference) {
+  .incident.new .alarm {animation:signal .66s ease-out 3}
+  @keyframes signal {0%,100% {translate:-50% 0} 40% {translate:-50% -9px}}
+}
+@media (max-width:780px) {
+  .incident .alarm,.incident.new .alarm {scale:.84}
+}
+.incident svg {
+  position:absolute;bottom:5px;left:-16px;width:32px;height:22px;
+  fill:var(--sun);stroke:var(--night);stroke-width:2;stroke-linejoin:round;
+}
+.incident.new svg {fill:var(--pop)}
+.incident.near svg {scale:.78}

@@ -34,7 +34,7 @@ export const GUIDE = {
     ['Dance, and change it', 'K', '← →'],
     ['Hide the HUD', 'H'],
     ['Pause', 'Esc', 'P']
-  ], note:'Click once to capture the mouse. In free roam, click again to shoot. Shift tightens turns. In a race F faces the checkpoint and the free-roam moves switch off.'},
+  ], note:'Click once to capture the mouse, then click to shoot. A close web wraps a runner. From farther back, line up a wall behind them or shoot twice. Tap to brake a getaway car, hold for a tow. Shift tightens turns. In a race F faces the checkpoint and the free-roam moves switch off.'},
   touch: {name:'Touch', rows:[
     ['Move', '~Drag low on the left'],
     ['Run', '~Push the stick far'],
