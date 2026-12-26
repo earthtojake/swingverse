@@ -87,7 +87,7 @@ export function hooks(geo) {
         + sq(Math.max(0,7-ahead)/6) + sq(Math.max(0,5-Math.abs(across))/4)
         + sq(Math.max(0,Math.sqrt(dx*dx+dz*dz)-dy*1.1)/16)
         + (across*side < 0 ? .35 : 0)
-      const entry = pool[candidates.length] ??= {point:new Vector3(),cost:0}
+      const entry = pool[candidates.length] ??= {point:new Vector3(),cost:0,order:candidates.length}
       entry.point.set(ax,ay,az)
       entry.id = source
       if (avoid) cost += 3*Math.max(0,1-entry.point.distanceToSquared(avoid)/144)
@@ -152,8 +152,8 @@ export function hooks(geo) {
       wall(s,s.x+nx*depth+nz*span,s.z+nz*depth-nx*span,0)
     }
 
-    for (const s of geo.query(x-reach,z-reach,x+reach,z+reach,nearby)) {
-      if (!s.grip || s.dynamic || s.maxY < floor || s.minY > y+reach) continue
+    for (const s of geo.query(x-reach,z-reach,x+reach,z+reach,nearby,floor,y+reach)) {
+      if (!s.grip || s.dynamic) continue
       source = s.id
       const {cos:c,sin:q} = s, w = s.w*.5, d = s.d*.5
       if (s.r) cylinder(s)
@@ -180,12 +180,20 @@ export function hooks(geo) {
     }
     // More expensive checks only add penalties. Once a visible grip wins
     // against the remaining base scores, there is no need to trace more.
-    candidates.sort((a,b) => a.cost-b.cost)
+    // Most casts need only the first few of hundreds of samples. Build
+    // a min-heap in place and take the next only while it could win.
+    for (let i=(candidates.length>>1)-1; i>=0; --i) sink(candidates,i)
     let best = Infinity, result = null, attempts = 0
     found = -1
-    for (const candidate of candidates) {
+    while (candidates.length) {
+      const candidate = candidates[0]
       let {point,cost} = candidate
       if (cost >= best) break
+      const tail = candidates.pop()
+      if (candidates.length) {
+        candidates[0] = tail
+        sink(candidates,0)
+      }
       if (!clear(origin,point)) continue
       if (!clear(next,point)) cost += 5
       if (cost >= best) continue
@@ -200,4 +208,17 @@ export function hooks(geo) {
     return result && result.clone()
   }
   return {pick,clear,found:() => found}
+}
+
+// Original sampling order breaks ties, just as in a stable sort.
+const earlier = (a,b) => a.cost < b.cost || a.cost === b.cost && a.order < b.order
+function sink(heap,i) {
+  const item = heap[i]
+  for (let child=2*i+1; child<heap.length; child=2*i+1) {
+    if (child+1<heap.length && earlier(heap[child+1],heap[child])) ++child
+    if (!earlier(heap[child],item)) break
+    heap[i] = heap[child]
+    i = child
+  }
+  heap[i] = item
 }

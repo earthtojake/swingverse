@@ -32,6 +32,7 @@ export function prepare(s, raw, id, dynamic) {
   s.portal = raw.portal || 0
   s.id = id
   s.dynamic = dynamic
+  if (dynamic) s.getaway = raw.getaway
   s.cos = s.yaw ? Math.cos(s.yaw) : 1
   s.sin = s.yaw ? Math.sin(s.yaw) : 0
   const c = Math.abs(s.cos), q = Math.abs(s.sin)
@@ -445,7 +446,8 @@ export function geometry(ctx,initialPosition) {
   }
 
   const nearby = [], future = {}
-  function cast(a,b,r=.2,lens=true,seconds=0) {
+  function cast(a,b,r=.2,lens=true,seconds=0,hit=null) {
+    if (hit) hit.solid=null
     const dx = b.x-a.x, dy = b.y-a.y, dz = b.z-a.z
     const y0 = Math.min(a.y,b.y)-r, y1 = Math.max(a.y,b.y)+r
     let limit = 1
@@ -464,6 +466,7 @@ export function geometry(ctx,initialPosition) {
         if (at.y+upper > bottom(s,at.x,at.z) && at.y+lower < top(s,at.x,at.z) &&
             overlap(s,at.x,at.z,.36)) continue
       }
+      const before = limit
       if (s.dynamic && seconds && (s.vx || s.vy || s.vz)) {
         // Work in the vehicle's frame. A translation preserves ray length.
         future.x = a.x-seconds*s.vx
@@ -475,6 +478,7 @@ export function geometry(ctx,initialPosition) {
         limit = cameraHit(s,a,dx,dy,dz,r,limit,HIGH)
         limit = cameraHit(s,a,dx,dy,dz,r,limit,LOW)
       }
+      if (hit && limit<before) hit.solid=s
       if (!limit) return 0
     }
     return limit*Math.sqrt(dx*dx+dy*dy+dz*dz)
@@ -512,5 +516,5 @@ export function geometry(ctx,initialPosition) {
   }
 
   update(0,initialPosition)
-  return {update,query,top,grade,bottom,overlap,sweep,cast,occluded}
+  return {update,query,top,grade,bottom,overlap,sweep,cast,occluded,present:s=>!s.dynamic || moving.includes(s)}
 }

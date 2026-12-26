@@ -1294,6 +1294,7 @@ export function movement({table,root,uniforms,feet,eyes}) {
     feet.act=stunt || (skid>.3 ? 'skid' : inAir ? fly.turn || action.move || null : null)
     if(blend && !blend(t)) blend=null
     if(hop && (!inAir || !hop(root,joints.hip.b.position,dt,next)))hop=null
+    if(action?.punch || action?.firing) fly.reach(action)
     airborne=inAir
     root.updateMatrixWorld(true)
     eyes.set(0,.107,.096).applyQuaternion(joints.head.q.clone().invert()).applyMatrix4(joints.head.b.matrixWorld)

@@ -74,6 +74,7 @@ export function bridgeTraffic(ctx,path,start,west) {
   // Street traffic owns the near models so that paint, wheel motion and
   // windows match the cars in both districts. Keep the same slot indices.
   ctx.roadFleet=fleet
+  ctx.bridgeRoad={frame,grade}
   const visible=new Array(fleet.length)
   ctx.roadPoses=(t,view)=>{
     update(t)

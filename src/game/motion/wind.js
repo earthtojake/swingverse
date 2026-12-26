@@ -45,7 +45,32 @@ export function winds({expanded,borough,crossing,edges:own}) {
     return false
   }
 
-  function wind(p,v,dt,air,heading) {
+  // Offer the crossing before braking, even on a fast diagonal. Save the
+  // incoming velocity so the player can take a moment to press the key.
+  function crossingAt(p,v,heading,previous) {
+    locate(p)
+    let edge, soon = Infinity
+    for (const candidate of edges) {
+      const [axis,limit,sign] = candidate
+      const room = (p[axis]-limit)*sign, speed = -v[axis]*sign
+      if (speed < -1 || speed < 1 && heading[axis]*sign > -.23) continue
+      if (room > Math.max(24,speed*1.5+speed*speed/108)) continue
+      const eta = room/Math.max(1,speed)
+      if (eta < soon) { edge = candidate; soon = eta }
+    }
+    if (!edge) return null
+    const [axis,,sign] = edge
+    const opposite = edges.find(e=>e[0]===axis && e[2]===-sign)
+    if (!opposite) return null
+    const trip = previous?.edge===edge ? previous : {edge,velocity:v.clone()}
+    if (-sign*v[axis] > -sign*trip.velocity[axis]) trip.velocity.copy(v)
+    trip.x = p.x
+    trip.z = p.z
+    trip[axis] = opposite[1]-sign*60
+    return trip
+  }
+
+  function wind(p,v,dt,air,heading,ceiling=480) {
     locate(p)
     for (const [axis,limit,sign] of edges) {
       const distance = (p[axis]-limit)*sign
@@ -67,7 +92,7 @@ export function winds({expanded,borough,crossing,edges:own}) {
         v.z *= k
       } else v[axis] = -sign*target
     }
-    if (p.y > 480 && v.y > 0) v.y -= dt*(p.y-480)*3
+    if (p.y > ceiling && v.y > 0) v.y -= dt*(p.y-ceiling)*3
   }
-  return {leaving,wind,boundary}
+  return {leaving,wind,boundary,crossingAt}
 }

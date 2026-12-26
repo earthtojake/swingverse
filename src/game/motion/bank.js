@@ -248,5 +248,11 @@ export function wallRide(geo,body,p,v,action,rope) {
     v.z = normal.z*tuck
     return true
   }
-  return {enter,guide,clear,align,block,measure,approach,aiming,ramp,skim,get spent() { return spent }}
+  function contact() {
+    if (!face) return null
+    const hit = geo.overlap(face,p.x,p.z,.41)
+    if (!hit || hit.nx*normal.x+hit.nz*normal.z < .99) return null
+    return {s:face,nx:hit.nx,nz:hit.nz,speed:1}
+  }
+  return {enter,guide,clear,align,block,measure,approach,aiming,ramp,skim,contact,get spent() { return spent }}
 }

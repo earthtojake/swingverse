@@ -25,7 +25,11 @@ test('the keyboard page lists each key the game binds, and only those',()=>{
   assert.deepEqual(row('keyboard','Leaderboard'),['Tab'])
   assert.deepEqual(row('keyboard','Pause'),['Esc','P'])
   // Nothing bound that the game does not have.
-  for (const key of keysOf('keyboard')) assert(!/^(B|K|L|O|I|Z|X|J)$/.test(key),key)
+  for (const code of ['B','K','Z','X','J','Y']) {
+    assert.match(controls,new RegExp('Key'+code+':'))
+    assert(keysOf('keyboard').includes(code))
+  }
+  for (const key of keysOf('keyboard')) assert(!/^(L|O|I)$/.test(key),key)
 })
 
 test('the gamepad page follows the standard pad as gamepad.js reads it',()=>{

@@ -551,3 +551,54 @@ body:has(.ink-controls dialog[open])::after {
   .ink-controls * {transition:none!important}
   .ink-controls .cue {animation-timing-function:step-end}
 }
+.ink-controls.roaming .cue .race-key,
+.ink-controls:not(.roaming) .cue .roam-key {display:none!important}
+.ink-controls:not(.roaming) :is(.web-aim,.patrol) {display:none}
+.ink-controls .web-aim {
+  position:absolute;left:50%;top:50%;translate:-50% -50%;pointer-events:none;
+  width:11px;height:11px;border:2px solid #fff6de;border-radius:50%;
+  box-shadow:0 0 0 1px #18162ebd,inset 0 0 0 1px #18162ebd;
+}
+.ink-controls .web-aim[data-aim="latched"] {background:#60f8de;border-color:#173035}
+.ink-controls .web-aim[data-aim="danger"] {border-color:#ff503b;outline:3px solid #401a26}
+.ink-controls .patrol {
+  position:absolute;left:50%;bottom:calc(var(--bottom) + 86px);transform:translateX(-50%);
+  padding:7px 15px 9px;background:#161328e8;color:#fff3d8;text-align:center;
+  width:max-content;max-width:92vw;font:italic 800 18px/1.12 'Barlow Condensed',sans-serif;
+  clip-path:polygon(1% 4%,100% 0,99% 96%,0 100%);pointer-events:none;
+}
+.ink-controls:not(.roaming) .incident {display:none}
+.ink-controls .incident {
+  position:absolute;left:0;top:0;pointer-events:none;
+  filter:drop-shadow(0 2px 1px #18162ea6);
+}
+.incident .alarm {
+  position:absolute;left:0;bottom:29px;translate:-50% 0;rotate:-2deg;
+  display:flex;align-items:center;width:max-content;
+  font:italic 800 17px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;
+  background:var(--night);color:var(--sheet);padding:3px;
+  clip-path:polygon(2% 0,100% 2%,98% 100%,0 97%);
+}
+.incident .alarm b {
+  display:grid;place-items:center;width:25px;height:26px;
+  background:var(--sun);color:var(--night);font:inherit;font-size:24px;
+}
+.incident .alarm span {padding:0 10px 0 7px}
+.incident.new .alarm b {background:var(--pop);color:white}
+.incident.new .alarm {scale:1.12}
+.incident.near .alarm,.incident+.incident span {display:none}
+.incident+.incident .alarm {bottom:21px}
+.incident+.incident .alarm b {height:20px;width:20px;font-size:18px}
+@media (prefers-reduced-motion:no-preference) {
+  .incident.new .alarm {animation:signal .66s ease-out 3}
+  @keyframes signal {0%,100% {translate:-50% 0} 40% {translate:-50% -9px}}
+}
+@media (max-width:780px) {
+  .incident .alarm,.incident.new .alarm {scale:.84}
+}
+.incident svg {
+  position:absolute;bottom:5px;left:-16px;width:32px;height:22px;
+  fill:var(--sun);stroke:var(--night);stroke-width:2;stroke-linejoin:round;
+}
+.incident.new svg {fill:var(--pop)}
+.incident.near svg {scale:.78}

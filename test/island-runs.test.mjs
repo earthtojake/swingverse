@@ -44,23 +44,44 @@ function draw(m,cam,gl){
   return range
 }
 
+test('tall offscreen strips are rejected unless the shader can move them into view',()=>{
+  const {gl}=context(true),runs=runner(gl),m=mesh()
+  const cell=new Float32Array([0,30,31,20,0,201,30,-1,32,1,0,0])
+  const view=camera(0)
+  runs.attach(m,cell)
+  assert.deepEqual(draw(m,view,gl),[0,0])
+  runs.attach(m,cell,null,null,7)
+  assert.deepEqual(draw(m,view,gl),[0,30])
+  // Looking up from the foot, the strip's centre is outside the view,
+  // but its rooftop crosses it.
+  view.position.set(0,0,0)
+  view.lookAt(31,200,0)
+  view.updateMatrixWorld()
+  runs.attach(m,cell)
+  assert.deepEqual(draw(m,view,gl),[0,30])
+})
+
 test('a squared mesh draws the run of each square in view, all in one draw',()=>{
   const {gl,calls}=context(true),runs=runner(gl),m=mesh(),on=new Uint8Array([1,1,1,1,1])
   runs.attach(m,squares(),on)
   assert.equal(runs.multi,true)
-  // A narrow view of the middle square and its neighbours' edges: three
+  // At 20 degrees only the centre fits: at the far edge of the row the
+  // half-width in view is 140*tan(10 degrees) = 24.7 m, short of 32 m.
+  assert.deepEqual(draw(m,camera(160),gl),[60,30])
+  assert.deepEqual(calls.pop(),['one',30,120])
+  // At 30 degrees the view reaches the neighbours' edges: three
   // runs, each its own, in one draw.
-  assert.deepEqual(draw(m,camera(160),gl),[30,90])
+  assert.deepEqual(draw(m,camera(160,30),gl),[30,90])
   assert.deepEqual(calls.pop(),['multi',[30,30,30],[60,120,180],5123])
   // Square 2 out of reach: the two others.
   on[2]=0
-  draw(m,camera(160),gl)
+  draw(m,camera(160,30),gl)
   assert.deepEqual(calls.pop(),['multi',[30,30],[60,180],5123])
   // Put back for any other pass: the whole geometry.
   assert.deepEqual([m.geometry.drawRange.start,m.geometry.drawRange.count],[0,Infinity])
   // One square in view: a plain draw of it.
   on.fill(0);on[1]=1
-  assert.deepEqual(draw(m,camera(160),gl),[30,30])
+  assert.deepEqual(draw(m,camera(160,30),gl),[30,30])
   assert.deepEqual(calls.pop(),['one',30,60])
   // A view of none of them draws nothing.
   on.fill(1)
@@ -135,7 +156,7 @@ test('a browser that refuses a draw of several runs draws the page by reach, eac
   const {gl,calls}=context(true,true),runs=runner(gl,'view'),m=mesh()
   runs.attach(m,squares(),new Uint8Array(5).fill(1),[{sphere:[160,5,32,200],members:[0,1,2,3,4]}])
   assert.equal(runs.multi,true)
-  draw(m,camera(160),gl)
+  draw(m,camera(160,30),gl)
   assert.deepEqual([runs.multi,runs.mode],[false,'reach'])
   assert.deepEqual(draw(m,camera(160),gl),[0,150])
   assert.deepEqual(calls.pop(),['one',150,0])

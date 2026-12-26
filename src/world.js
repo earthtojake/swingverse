@@ -94,6 +94,13 @@ export async function city(ctx,progress){
       }
     }
     if(performance.now()-start>83||i===order.length-1){
+      // The river traces the bridge from its original colour and surface
+      // attributes. Yield to the loader, but wait until after the river
+      // to replace those attributes with palette keys.
+      if(order[i]===bridge){
+        if(progress)await progress((i+1)/order.length)
+        continue
+      }
       const packing=perf.now()
       pack(ctx)
       // And the meshes with a fragment shader of their own.

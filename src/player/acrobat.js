@@ -1466,6 +1466,16 @@ export function acrobat({rig,root,uniforms}) {
     } else if(move==='zip') dash(action.moveAge??age,v,beat)
     else if(move==='point' && action.anchor) zip(action.moveAge??age,v,action,beat,true)
     else if(move==='wallrun' && action.runWall) wallrun(dt,reset||change,v,action)
+    else if(action.soaring) {
+      const lean=roll(22*action.bank).multiply(pitch(36))
+      pelvis.set(0,.83,-.08)
+      spine(lean,lean,pitch(5))
+      for(const side of [-1,1]) {
+        leg(side,lean,-8,9,3,21,15)
+        arm(side,155,36,8,24,.9,0,0)
+      }
+      trick=null
+    }
     else if(hoist) ascend(age,dt,first,v,action,beat)
     else if(mode==='swing') {
       const tension=action.tension??1
@@ -1475,7 +1485,7 @@ export function acrobat({rig,root,uniforms}) {
       wrap=reset ? side : mix(wrap,side,1-Math.exp(-dt*7))
       if(Math.abs(wrap)<.004) wrap=0
       swing(age,v,action,beat,righting)
-    } else if(mode==='wall') wall(age,dt,reset||change,v,beat,action.lip)
+    } else if(mode==='wall') wall(age,action.crawling && v.lengthSq()<.01 ? 0 : dt,reset||change,v,beat,action.lip)
     else if(mode==='vault') vault(age,action,beat)
     else {
       // A tap of dive can take several metres per second out of a rising
@@ -1557,6 +1567,17 @@ export function acrobat({rig,root,uniforms}) {
     fly.turn=trick || (mode==='air' && move!=='zip' && t<flipUntil ? 'flip' : null)
   }
   fly.turn=null
+  // Layer the free hand over the current stride or flight without
+  // replacing the motor's facing, velocity or support.
+  fly.reach=action=>{
+    const side=action.hand===-1 ? 1 : -1
+    const k=key(side), weight=action.punch || action.firing
+    const names=['shoulder','upperarm','lowerarm','hand']
+    const prior=names.map(name=>joints[name+k].b.quaternion.clone())
+    chest.identity()
+    arm(side,92,5,8,action.punch?6:15,action.punch?1:.35,0,0)
+    names.forEach((name,i)=>joints[name+k].b.quaternion.slerp(prior[i],1-weight))
+  }
   function expression() {
     look.set(aimX,aimY,look.z,furrow)
     motion.set(drag,jolt,motion.z,motion.w)

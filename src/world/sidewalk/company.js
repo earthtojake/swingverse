@@ -345,6 +345,20 @@ function distance(ctx,material,start,count) {
   }
 }
 
+// In a packed street, give the people involved in an incident
+// the last distant seats if they would otherwise be invisible.
+export function seatGuests(actors,limit,guests){
+  let last=limit-1
+  for(const guest of guests){
+    const i=actors.indexOf(guest,limit)
+    if(i<0)continue
+    while(last>=0&&actors[last].incident)last--
+    if(last<0)return
+    actors[i]=actors[last]
+    actors[last--]=guest
+  }
+}
+
 export function company(ctx){
   // A map may draw more of its crowd further off (ctx.crowdTiers).
   const [first,second,third]=ctx.crowdTiers?.(ctx.low)??(ctx.low?[4,13,28]:[6,21,40])
@@ -365,6 +379,7 @@ export function company(ctx){
     b=a
     while(b<a+second&&b<actors.length&&actors[b].distance<medium)b++
     const c=Math.min(b+third,actors.length)
+    if(ctx.streetActors&&actors.length>c)seatGuests(actors,c,ctx.streetActors)
     front(data,t,actors,0,a,shade)
     middle(data,t,actors,a,b,shade)
     back(data,t,actors,b,c,shade)

@@ -131,5 +131,5 @@ test('one key, kept in MAP_KEY, opens and closes the map, and nothing else takes
   for (const other of [shortcuts,actions,directions]) assert.doesNotMatch(other,new RegExp('\\b'+key+'\\b'))
   // A shortcut works while paused, so the key closes the map it opened. Any other
   // key, the movement and the actions, stops at the pause.
-  assert.match(source,/if \(!command && \(state\.paused \|\| !actions\[code\] && !directions\.has\(code\)\)\) return/)
+  assert.match(source,/if \(!command && \(state\.paused \|\| !move && !directions\.has\(code\)\)\) return/)
 })

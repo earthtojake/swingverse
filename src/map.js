@@ -46,6 +46,7 @@ export function remember(name=mapName) {
 // that was given ?map= has it changed to the new city.
 export function cityAddress(name,href=location.href) {
   const url = new URL(href)
+  url.searchParams.delete('encounter')
   if (capture() && url.searchParams.has('map')) url.searchParams.set('map',name)
   else url.searchParams.delete('map')
   if (course.test(url.hash) || invited(url.hash,names)) url.hash = ''

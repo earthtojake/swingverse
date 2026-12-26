@@ -49,6 +49,8 @@ const message=document.getElementById('dawn-message')
 const percent=document.getElementById('dawn-percent')
 const stageLine=document.getElementById('dawn-stage')
 const params=new URLSearchParams(location.search)
+const demo=params.get('encounter')
+const practice=demo==='runner'||demo==='pair'||demo==='car'
 const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
 const live=proof&&params.has('live')
@@ -225,9 +227,16 @@ function realtime(ctx,game,wardrobe){
   const looking=()=>lookOf(wardrobe)
   const stats=playStats(looking)
   const {state,race}=game
+  game.encounter.street.cue=(event,p)=>{
+    if (event==='clear') sound.effect((bell,out)=>chime(bell,out,2,true))
+    else sound.effect((bell,out)=>alarm(bell,out,p.clone().project(ctx.camera).x))
+  }
   // Jelly Games' card (jelly/), in a build that has it, once loaded, and the
   // seconds of play on this visit, which it asks for.
   let jelly=null,played=0
+  // Restart repeats the selected start. Leaving a gate behind or closing
+  // a results card lets you roam now without losing the race retry.
+  let freeStart=race.roaming
   // One record per race attempt, beside the play counts and under their switch.
   const attempts=raceAttempts(stats,race,()=>({course:chosen.version,physics:chosen.physics,input:ui.device,
     assist:assist.on,tier:low?'low':'high',veteran:!!savedBest()}),looking)
@@ -244,7 +253,7 @@ function realtime(ctx,game,wardrobe){
     // The maker, or a test run from it. A course from a link is in the address.
     return {run,maker:!!courses?.current&&!linkedMap()}
   }
-  // G dances on whoever plays, and Left and Right switch the dance (dances.js).
+  // K dances on whoever plays, and Left and Right switch the dance (dances.js).
   // Its name shows a moment in the note at the foot of the screen.
   const dancing=dancer({actor:()=>game.actor,say:text=>ui.say(text,1800)})
   const actions={
@@ -328,22 +337,47 @@ function realtime(ctx,game,wardrobe){
     // T, a tap on the race's arrow or a click of the right stick turns the
     // view to the sphere the race leads to.
     face(){if(!state.paused)game.lens.face()},
-    // G: a dance, never in the menu or the course maker. The arrows switch
+    // K: a dance, never in the menu or the course maker. The arrows switch
     // it only while one plays (controls.js).
     dance(){if(!state.paused&&!courses?.holds)dancing.toggle()},
     get dancing(){return dancing.on},
     previousDance(){if(!state.paused)dancing.step(-1)},
     nextDance(){if(!state.paused)dancing.step(1)},
-    // R always goes back to the summit. During a run or on its results
-    // card that clears the race too, for a clean retry from the start.
-    // During a course a player made, its own start; in the maker, nothing.
+    crossCity(){
+      const {position,action,velocity}=game.motor
+      const edge=action.crossing
+      if(!edge||!game.roaming||!roams()||state.paused)return
+      trip={x:edge.x,z:edge.z,y:position.y,yaw:game.lens.yaw,pitch:game.lens.pitch,
+        speed:edge.velocity.clone(),soaring:action.soaring,t:0,calm:0,note:null}
+      trip.speed.y=velocity.y
+      ui.reset()
+    },
+    switchRace(){
+      if(state.paused||trip||courses?.current||courses?.holds||race.finished)return
+      if(game.roaming)this.mainCourse()
+      else {
+        heard()
+        if(race.state==='run')attempts?.restart()
+        freeStart=true
+        race.roam()
+        resume()
+        ui.say('Free roam',1600)
+      }
+    },
+    // R repeats the selected start, including a race after a missed gate.
+    // A course a player made has its own start. In the maker R does nothing.
     reset(){
       trip?.note?.()
       trip=null
       if(courses?.holds)return
       if(courses?.racing)courseAttempts?.restart()
       if(courses?.retry())return resume()
-      heard();attempts?.restart();stats?.reset();game.summit();resume()
+      heard();attempts?.restart();stats?.reset();game.summit()
+      if(freeStart){
+        race.roam()
+        if (practice) game.practice(demo)
+      }
+      resume()
     },
     // Make a course, from the pause menu (game/courses).
     maker(){making().then(c=>{if(!c)return;resume();c.make()})},
@@ -357,7 +391,8 @@ function realtime(ctx,game,wardrobe){
     mainCourse(){
       const away=!!courses?.current
       courses?.home()
-      if(away||race.roaming||race.finished||race.state==='idle')this.reset()
+      freeStart=false
+      if(away||game.roaming||race.finished||race.state==='idle')this.reset()
       if(away)race.retitle()
     },
     pickCourse(entry){
@@ -478,14 +513,28 @@ function realtime(ctx,game,wardrobe){
     w.note?.()
     ctx.cut?.()
     // Asked again as the city stands now: still free to go, and a place to stand.
-    const spot=free({holds:!!courses?.holds})&&landing(w.x,w.z,city())
+    let spot
+    if(w.speed){
+      // Cross over water too. Wait for solid tiles and clear the destination
+      // roof before restoring velocity. Never start inside an unloaded block.
+      const ready=!ctx.island||arrived(ctx.island.tiles,w)
+      if(ready&&city().within(w.x,w.z,0)){
+        const floor=city().ground(w.x,w.z)
+        const y=Math.max(w.y,(floor?.y??-19.2)+12)
+        if(city().clear(w.x,y,w.z))spot=[w.x,y,w.z]
+      }
+    }else spot=free({holds:!!courses?.holds})&&landing(w.x,w.z,city())
     if(!spot){
-      ui.say('Nowhere to stand there',2200)
+      ui.say(w.speed?'Crossing unavailable':'Nowhere to stand there',2200)
       refresh=true
       return
     }
     heard()
-    game.reset({position:spot,heading:Math.PI+w.yaw,view:{yaw:w.yaw,pitch:.32,zoom:6.1},start:game.t})
+    game.reset({position:spot,heading:Math.PI+w.yaw,view:{yaw:w.yaw,pitch:w.pitch??.32,zoom:6.1},start:game.t})
+    if(w.speed){
+      game.motor.velocity.copy(w.speed)
+      game.motor.action.soaring=w.soaring
+    }
     race.roam()
     sync()
   }
@@ -606,7 +655,7 @@ function realtime(ctx,game,wardrobe){
   }
   function sync(){
     ui.sync({...state,sound:sound.on,music:sound.music,assist:assist.on,haptics:pulse.on,multiplayer:online.on,
-      boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
+      roaming:game.roaming,boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
     radio?.sync()
     if(__JELLY__)jelly?.sync(state.paused)
@@ -622,6 +671,24 @@ function realtime(ctx,game,wardrobe){
   })
   fit()
   sync()
+  // A practice chase should still be waiting when the player returns to
+  // the tab after the city has loaded. R replays it immediately.
+  let waiting=practice && game.roaming && ui.device!=='touch' && !gfx.coarse
+  let startPractice
+  if (waiting) {
+    const label=demo==='car'?'Getaway car':demo==='pair'?'Two robbers':'Street robbery'
+    const clear=ui.say(label+' · Click or move to start',3600000)
+    function begin(){
+      waiting=false
+      clear?.()
+      prev=lastStep=performance.now()
+      removeEventListener('pointerdown',begin)
+      removeEventListener('keydown',begin)
+    }
+    addEventListener('pointerdown',begin)
+    addEventListener('keydown',begin)
+    startPractice=begin
+  }
   function paint(now){
     if(lost)return
     const called=performance.now()
@@ -639,6 +706,10 @@ function realtime(ctx,game,wardrobe){
     now=Math.max(now,prev)
     const elapsed=(now-prev)*.001
     prev=now
+    if (waiting) {
+      if (ui.device!=='gamepad') return
+      startPractice()
+    }
     if((state.paused||!elapsed)&&!refresh&&!resize)return
     // The way to a spot picked on the big map draws the frame, until there.
     if(trip&&courses?.holds){trip.note?.();trip=null}
@@ -678,7 +749,8 @@ function realtime(ctx,game,wardrobe){
       // The view follows by itself, when the player has asked it to.
       game.lens.assist=assist.on
       const input=ui.read()
-      if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive)){
+      input.touchOnly=ui.device==='touch'
+      if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive||input.shoot||input.boost||input.patrol||input.strike)){
         moved=true
         report?.stage('input')
       }
@@ -719,7 +791,9 @@ function realtime(ctx,game,wardrobe){
     if(!n&&!refresh&&!resize)return
     if(resize)fit()
     refresh=false
-    ui.sync({sound:sound.on,music:sound.music,boundary:game.motor.action.boundary})
+    ui.sync({sound:sound.on,music:sound.music,roaming:game.roaming,
+      boundary:game.motor.action.boundary,crossing:!!game.motor.action.crossing})
+    if(game.roaming)ui.menu.combat(game.encounter,ctx.camera)
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
     frame.render=perf.now()-drawing
@@ -967,7 +1041,11 @@ async function start(){
   game.actor.wear(wardrobe.worn)
   game.web(wardrobe.web)
   ctx.shapes.length=0
-  if(!proof)game.summit()
+  if(!proof){
+    game.summit()
+    game.race.roam()
+    if (practice && !touch) game.practice(demo)
+  }
   report?.phase('draws')
   await ctx.step('programs')
   ctx.prime()
@@ -1085,5 +1163,25 @@ function chime(bell,out,index,last){
     gain.gain.exponentialRampToValueAtTime(.0001,at+delay+length)
     tone.connect(gain).connect(out)
     tone.start(at+delay); tone.stop(at+delay+length+.05)
+  }
+}
+
+// A short pair of falling alarm pulses, panned towards the street.
+function alarm(audio,out,side){
+  const pan=audio.createStereoPanner()
+  pan.pan.value=Math.max(-1,Math.min(1,side))
+  pan.connect(out)
+  for (const delay of [0,.21]) {
+    const start=audio.currentTime+delay
+    const tone=audio.createOscillator(),gain=audio.createGain()
+    tone.type='triangle'
+    tone.frequency.setValueAtTime(960,start)
+    tone.frequency.exponentialRampToValueAtTime(575,start+.13)
+    gain.gain.setValueAtTime(0,start)
+    gain.gain.linearRampToValueAtTime(.22,start+.008)
+    gain.gain.exponentialRampToValueAtTime(.0001,start+.19)
+    tone.connect(gain).connect(pan)
+    tone.start(start)
+    tone.stop(start+.2)
   }
 }

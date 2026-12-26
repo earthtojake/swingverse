@@ -83,6 +83,8 @@ export function kerbBody(ctx,car,sizes=envelope,profiles=cabins) {
 }
 
 function parked(ctx,edges,cars,r=rng(914),areas=nearby(338,28)) {
+  // Keep each car's paint seed independent of the extra pursuit slot.
+  const reserved=ctx.bridgeRoad?1:0
   for (const e of edges) {
     if (e.z === -110) continue
     const start=cars.length
@@ -99,7 +101,7 @@ function parked(ctx,edges,cars,r=rng(914),areas=nearby(338,28)) {
       const fx=Math.sin(yaw),fz=Math.cos(yaw)
       const paint=enamel(type,r)
       if(e.bike || e.works&&(slot===-11||slot===-4)) continue
-      const car={x,z,dx:fx,dz:fz,type,paint,id:cars.length}
+      const car={x,z,dx:fx,dz:fz,type,paint,id:cars.length-reserved}
       if(cars.length>start)respray(car,cars.at(-1))
       cars.push(car)
       parkedBody(ctx,x,z,yaw,dimensions[type],cabins[type])
@@ -566,6 +568,10 @@ export function fleet(ctx,edges,lights) {
     ctx.roadVehicles=true
     for(const car of bridge) cars.push(car)
   }
+  // One independent sedan can use the bridge's sloped model on either map.
+  // Keep parked cars' paint seeds and shader serials exactly as before.
+  const chase=cars.length, reserved=ctx.bridgeRoad?1:0
+  if(reserved) cars.push({type:'sedan',paint:0xeb4129})
   const moving=cars.length
   // The mills park after everything older, the island's cars and the
   // loading-dock trucks included, so every other car keeps its number.
@@ -590,7 +596,10 @@ export function fleet(ctx,edges,lights) {
   const motion=new Float32Array(2*moving)
   const speed=new Float32Array(moving), passing=[]
   let road
-  const onBridge=id=>id>=start && id<moving ? road[id-start] : null
+  function onBridge(id) {
+    if(id<start || id>=moving)return null
+    return id===chase ? ctx.getawayPose : road[id-start]
+  }
   for(let i=moving;i<cars.length;i++){
     const {x,z,dx,dz}=cars[i]
     poses.set([x,z,dx,dz],4*i)
@@ -637,10 +646,9 @@ export function fleet(ctx,edges,lights) {
     passing.length=0
     if(bridge) {
       road=ctx.roadPoses(time,viewer)
-      for(let k=0;k<bridge.length;k++) {
-        const p=road[k]
+      for(let i=start;i<moving;i++) {
+        const p=onBridge(i)
         if(!p)continue
-        const i=start+k
         active.push(i)
         poses[4*i]=p.x; poses[4*i+1]=p.z; poses[4*i+2]=p.dx; poses[4*i+3]=p.dz
         motion[2*i]=p.brake??0; motion[2*i+1]=p.turn??0
@@ -689,7 +697,7 @@ export function fleet(ctx,edges,lights) {
       clip.set(dz,-dx*s,dx*c,x, 0,c,s,y, -dx,-dz*s,dz*c,z, 0,0,0,1)
       mesh.setMatrixAt(dst,clip)
       mesh.geometry.attributes.travel.setX(dst,idle?0:meters[i])
-      mesh.geometry.attributes.movement.setXYZ(dst,idle?0:motion[2*i],idle?0:motion[2*i+1],i)
+      mesh.geometry.attributes.movement.setXYZ(dst,idle?0:motion[2*i],idle?0:motion[2*i+1],idle?i-reserved:i)
       mesh.geometry.attributes.coat.setXYZW(dst,(paint>>16)/255,((paint>>8)&255)/255,(paint&255)/255,idle?.13:1)
     }
     spray.flush()
@@ -710,7 +718,16 @@ export function fleet(ctx,edges,lights) {
   })
   lights.traffic={poses,active,onBridge,passing,speed,tail:id=>sizes[cars[id].type][2]/2}
   lights.motion=motion
-  return query
+  if(!reserved)return query
+  return (t,position,radius)=>{
+    const near=query(t,position,radius)
+    const p=ctx.getawayPose
+    if(!p)return near
+    // The full list is cached. Only the nearby list is rebuilt on each call.
+    if(!position)return near.concat(p.bodies)
+    if((p.x-position.x)**2+(p.z-position.z)**2<120**2)near.push(...p.bodies)
+    return near
+  }
 }
 
 // Feather into the road along the sill, but keep the wheels grounded.

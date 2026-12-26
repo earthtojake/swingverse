@@ -116,6 +116,18 @@ test('a flourish lands on the screen, ages and ends',()=>{
   assert.equal(ctx.u.dash.value.w,0)
 })
 
+test('free roam keeps drawing the impact without pausing the view',()=>{
+  const {ctx,style,frame}=stage()
+  ctx.action={freestyle:true}
+  frame(2)
+  ctx.flourish('impact',null,1.2)
+  for(let i=1;i<=6;i++){
+    frame(2+i/60)
+    assert.equal(style.held(),false)
+    assert(ctx.u.panel.value.w>0)
+  }
+})
+
 test('a hard landing draws its frame, then holds it',()=>{
   const {ctx,style,frame}=stage()
   frame(2)

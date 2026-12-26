@@ -136,7 +136,7 @@ export function makePlayer(asset, shared = {}, look = {}, sewn = null) {
     bounds.restore()
     hold.restore()
     animate(t,dt,speed,reset,action)
-    // G: dance in place. Any step, jump or swing hands the figure back.
+    // K: dance in place. Any step, jump or swing hands the figure back.
     const dancing=groove(dt,!action || action.mode==='ground',speed,reset)
     if(dancing) root.updateMatrixWorld(true)
     follow(dt,reset,uniforms.curlLag.value)

@@ -6,12 +6,13 @@ import { MAP_KEY } from './routes/plot.js'
 
 const shortcuts = {
   KeyP:'togglePause', Escape:'togglePause', Slash:'togglePause',
-  KeyR:'reset', KeyV:'reset', KeyF:'face', KeyT:'face', KeyH:'hide', KeyM:'toggleMusic', KeyU:'openRadio', KeyG:'dance',
-  [MAP_KEY]:'map'
+  KeyR:'reset', KeyV:'reset', KeyF:'face', KeyT:'face', KeyH:'hide', KeyM:'toggleMusic', KeyU:'openRadio',
+  KeyK:'dance', KeyY:'switchRace', KeyB:'crossCity', [MAP_KEY]:'map'
 }
 const actions = {
   KeyE:'grip', Space:'jump', KeyQ:'dive', ControlLeft:'dive', ControlRight:'dive'
 }
+const roamKeys = {KeyX:'boost',KeyG:'soar',KeyF:'strike',KeyJ:'patrol',KeyZ:'shoot'}
 const directions = new Set([
   'KeyW','KeyA','KeyS','KeyD','KeyC','ShiftLeft','ShiftRight',
   'ArrowLeft','ArrowRight','ArrowUp','ArrowDown'
@@ -49,7 +50,7 @@ export function controls(canvas, config) {
   // `assist` is the view that follows by itself, `haptics` the pulse
   // under a pressed button, and `multiplayer` others in the city.
   const state = { paused:false, sound:false, music:false, night:false, hide:false, boundary:false, summit:false,
-    board:false, quality:'auto', assist:false, haptics:false, multiplayer:false }
+    board:false, quality:'auto', assist:false, haptics:false, multiplayer:false, roaming:false, crossing:false }
   // The saved settings, so the first frame does not announce them.
   state.sound = !!config.sound?.on
   state.music = !!config.sound?.music
@@ -59,7 +60,7 @@ export function controls(canvas, config) {
   const keys = new Set()
   const jump = button(), grip = button(), dive = button()
   let gripWins = false
-  const held = {jump, grip, dive}
+  const held = {jump, grip, dive,boost:button(),soar:button(),strike:button(),patrol:button(),shoot:button()}
   const ui = overlay(on, state, invoke, !!config.haptics?.able)
   const pointer = pointers(on, canvas, state, held, ui, invoke, role=>config.haptics?.tap(role))
   const pad = gamepad(on, state, held, ui, invoke)
@@ -82,7 +83,7 @@ export function controls(canvas, config) {
     const {code} = e
     if (e.type === 'keyup') {
       keys.delete(code)
-      held[actions[code]]?.set(code, false)
+      held[actions[code] || roamKeys[code]]?.set(code, false)
       return
     }
     const typing = e.isComposing || e.target.isContentEditable || e.target.matches?.('textarea, input, select')
@@ -97,17 +98,18 @@ export function controls(canvas, config) {
     // OS shortcuts can swallow keyup, particularly on macOS.
     if (code === 'Tab' || e.metaKey || e.altKey) return reset()
     if (e.defaultPrevented || typing) return
-    const command = shortcuts[code]
+    const move = actions[code] || (state.roaming && roamKeys[code])
+    const command = !move && shortcuts[code]
     if (e.ctrlKey && !code.startsWith('Control') && command) return
     if (code === 'Space' && e.target.matches?.('button')) return
-    if (!command && (state.paused || !actions[code] && !directions.has(code))) return
+    if (!command && (state.paused || !move && !directions.has(code))) return
     e.preventDefault()
     if (e.repeat || code === 'Escape' && pointer.justExited) return
     if (command !== 'hide') ui.activity('keys')
     if (command) return invoke(command)
     // While a dance plays, Left and Right switch it and leave the view alone.
     if (config.dancing && switches[code]) return invoke(switches[code])
-    if (actions[code]) held[actions[code]].set(code, true)
+    if (move) held[move].set(code, true)
     else keys.add(code)
   }
   on(window,'keydown',keyboard)
@@ -119,9 +121,7 @@ export function controls(canvas, config) {
 
   function reset() {
     keys.clear()
-    grip.reset()
-    jump.reset()
-    dive.reset()
+    for (const key in held) held[key].reset()
     gripWins = false
     pointer.reset()
     pad.reset()
@@ -144,6 +144,11 @@ export function controls(canvas, config) {
     if (dirty) ui.update()
   }
 
+  function pressed(button) {
+    const before = button.value
+    return button.tick() && !before
+  }
+
   function read() {
     // A resting stick must not skew keyboard movement or cancel forward.
     const right = keys.has('KeyD'), left = keys.has('KeyA')
@@ -160,6 +165,8 @@ export function controls(canvas, config) {
     else if (plunge && !diving) gripWins = false
     return {
       x:x/length, y:y/length,
+      boost:pressed(held.boost),soar:pressed(held.soar),strike:pressed(held.strike),
+      patrol:pressed(held.patrol),shootDown:pressed(held.shoot),shoot:held.shoot.value,
       walk:keys.has('KeyC'),
       run:keys.has('ShiftLeft') || keys.has('ShiftRight') || pointer.run || pad.run,
       jump:jump.tick(), jumpDown:jump.value && !jumped,

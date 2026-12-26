@@ -83,7 +83,7 @@ export function look(ctx){
     else camera.getWorldDirection(mark.at).multiplyScalar(30).add(camera.position)
     mark.start=u.time.value
     mark.power=Math.min(1.5,strength)
-    if(kind==='impact'&&strength>.6){
+    if(kind==='impact'&&strength>.6&&!ctx.action?.freestyle){
       hold=strength>1?.05:.034
       armed=true
     }

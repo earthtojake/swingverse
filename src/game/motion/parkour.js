@@ -642,7 +642,7 @@ export function parkour(geo,body,p,v,action,wind) {
     return fireEscape ? Math.min(rise,v.y+60*dt) : rise
   }
 
-  function ascend(dt,intent,g) {
+  function ascend(dt,intent,g,sprint=false) {
     const height = geo.top(wall,p.x,p.z)
     if (p.y >= height) return false
     // Lean out under projecting coping before the head reaches it.
@@ -675,6 +675,7 @@ export function parkour(geo,body,p,v,action,wind) {
     const speed = steady || action.lip?.shelf ? 0 : along*6
     side += (speed-side)*(1-Math.exp(-dt*5))
     let rise = 7.8+(climb-7.8)*Math.exp(-action.age*1.18)
+    if (sprint && action.crawling && !action.lip) rise = 19
     if (g && !action.lip && wall.tag === 'building' && !wall.slope && gap.depth > .49) {
       if (Math.abs(along) < .2 && normal.dot(intent) < -.94) brace(dt,along,rise)
       rise = ironwork(dt,gap,along,rise)
@@ -727,6 +728,23 @@ export function parkour(geo,body,p,v,action,wind) {
     return false
   }
 
+  // A paused climb can travel across or down a flat facade. Keep the
+  // cylinder on its original face at outside corners and sweep past ledges.
+  function traverse(dt,intent) {
+    const along = intent.dot(across)
+    const down = Math.max(0,intent.dot(normal))
+    const speed = 6*along
+    const hit = geo.overlap(wall,p.x+across.x*speed*dt,p.z+across.z*speed*dt,.41)
+    side = hit && hit.nx*normal.x+hit.nz*normal.z>.999 ? speed : 0
+    v.copy(across).multiplyScalar(side)
+    v.y = -6*down
+    wind(p,v,dt,false,intent)
+    const {support} = body.move(p,v,dt,false)
+    if (support && down>.1) return support
+    if (p.y+.85<wall.minY || !geo.overlap(wall,p.x,p.z,.86)) return false
+    return null
+  }
+
   function launch(heading,power,dt) {
     // Push across from the planted foot. Keep the shoulders below
     // the brace until the other hand has a clear line up the wall.
@@ -752,5 +770,7 @@ export function parkour(geo,body,p,v,action,wind) {
     v.copy(normal).multiplyScalar(10+5*out).addScaledVector(across,heading.dot(across)*9+side*.6)
     v.y = 12.4
   }
-  return {normal,reset,canvas,covering,shelter,cornerStep,approach,launch,mount,catchWall,canVault,ascend,cross,rebound,vault,short:()=>short,curved:()=>wall?.tag === 'bay'}
+  return {normal,reset,canvas,covering,shelter,cornerStep,approach,launch,mount,catchWall,canVault,ascend,traverse,cross,rebound,vault,
+    canTraverse:()=>wall?.tag==='building' && !wall.slope && !wall.r && !short && !corner && !bypass,
+    short:()=>short,curved:()=>wall?.tag === 'bay'}
 }

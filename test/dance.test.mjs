@@ -50,7 +50,7 @@ test('a glide into a wall stands at its foot and does not climb it',()=>{
   assert(motor.position.z>-1.7&&Math.abs(motor.position.y)<.02,motor.position.toArray().join())
 })
 
-// The dance is found, not taught: G dances at once, and nothing lists it.
+// The dance has a key but stays off the starting strip.
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8')
 
 // A player's dance as the figure has it (player/index.js), on a rig that is
@@ -70,8 +70,8 @@ function setup(saved){
   return {actor,store,notes,taken,moves:dancer({actor:()=>actor,say,storage:()=>store})}
 }
 
-test('G dances at once, the first dance before any is chosen, and G again stops',()=>{
-  assert.match(read('src/game/controls.js'),/KeyG:'dance'/)
+test('K dances at once, the first dance before any is chosen, and K again stops',()=>{
+  assert.match(read('src/game/controls.js'),/KeyK:'dance'/)
   const {actor,store,notes,taken,moves}=setup()
   moves.toggle()
   assert.equal(actor.danceName,DANCES[0].id)
@@ -83,7 +83,7 @@ test('G dances at once, the first dance before any is chosen, and G again stops'
   assert.deepEqual(taken,notes,'the note goes as the dance stops')
 })
 
-test('G plays the dance last chosen in this browser',()=>{
+test('K plays the dance last chosen in this browser',()=>{
   const {actor,moves}=setup('heart')
   moves.toggle()
   assert.equal(actor.danceName,'heart')
@@ -153,7 +153,8 @@ test('no dance in the menu or the course maker, and none moves her in a race',()
   assert.match(holds.slice(0,200),/dancing\.stop\(\)/)
   // Paused, the keyboard drops the arrows before they reach the dance.
   const controls=read('src/game/controls.js')
-  assert(controls.indexOf('state.paused || !actions[code]')<controls.indexOf('switches[code]'))
+  const paused=controls.indexOf('state.paused || !move')
+  assert(paused>=0 && paused<controls.indexOf('switches[code]'))
   assert.match(read('src/game/play.js'),/if\(routes\.state==='idle'\)input\.glide=actor\.travel/)
 })
 
@@ -171,7 +172,8 @@ test('no list of the controls mentions the dance',()=>{
   for(const mode of ['keys','touch','pad']){
     const card=menu({mode})
     assert(!/dance/i.test(strips+card),mode)
-    assert(!/<kbd>G<\/kbd>|\$\{key\('G'\)\}/.test(strips+card),mode)
+    assert(!/<kbd>K<\/kbd>|\$\{key\('K'\)\}/.test(strips+card),mode)
+    assert(strips.includes("${key('G')} Glide"))
   }
   const keys=read('README.md').match(/Keyboard shortcuts:\n\n(\|[^\n]*\n)+/)[0]
   assert(keys.includes('| M |'))

@@ -59,7 +59,7 @@ export function wideMode(asked,apple = false,coarse = true) {
 }
 
 // gl: the renderer's context; mode: 'view' or 'reach'. Returns
-// {multi, mode, attach(mesh, cells, on, groups)}.
+// {multi, mode, attach(mesh, cells, on, groups, margin)}.
 export function runner(gl,mode = 'view') {
   let ext = gl?.getExtension?.('WEBGL_multi_draw') ?? null
   if (!ext) mode = 'reach'
@@ -112,7 +112,7 @@ export function runner(gl,mode = 'view') {
   // 1 where it is within reach (all, if not given); groups: the larger
   // ground a layer is judged in reach by, [{sphere: [x, y, z, r],
   // members: [square, ...]}]. The mesh stands where its vertices are.
-  function attach(mesh,cells,on = null,groups = null) {
+  function attach(mesh,cells,on = null,groups = null,margin = 0) {
     const n = cells.length/SQUARE
     const r = {n:0,start:0,count:0,starts:new Int32Array(n),counts:new Int32Array(n),bytes:new Int32Array(n)}
     const picked = new Uint8Array(n)
@@ -127,7 +127,7 @@ export function runner(gl,mode = 'view') {
       if (out.mode === 'view') {
         for (let k = 0, i = 0; k < n; k++, i += SQUARE) {
           if (on && on[k] !== 1) continue
-          if (!inView(cells[i+2],cells[i+3],cells[i+4],cells[i+5])) continue
+          if (!squareInView(frustum.planes,cells,i,margin)) continue
           r.starts[runs] = cells[i]
           r.counts[runs] = cells[i+1]
           runs++
@@ -166,4 +166,24 @@ export function runner(gl,mode = 'view') {
   }
   const out = {get multi() { return !!ext },mode,attach}
   return out
+}
+
+// A narrow strip of trim can run up an entire skyscraper. Its bounding
+// sphere reaches several streets sideways. Intersect it with the vertical
+// box over the actual footprint, expanded for shader motion. Both bounds
+// contain every triangle. Reject only when one lies wholly outside a plane.
+function squareInView(planes,c,i,margin) {
+  const x=c[i+2], y=c[i+3], z=c[i+4], radius=c[i+5]
+  const halfX=(c[i+8]-c[i+6])*.5+margin
+  const halfZ=(c[i+9]-c[i+7])*.5+margin
+  for (let k=0;k<6;k++) {
+    const plane=planes[k], n=plane.normal
+    const d=n.x*x+n.y*y+n.z*z+plane.constant
+    if (d < -radius) return false
+    if (d>=0) continue
+    const extent=Math.abs(n.x)*halfX+Math.abs(n.y)*radius+Math.abs(n.z)*halfZ
+    // A centimetre for rounding the centre and corners to float32.
+    if (-d>extent+.01) return false
+  }
+  return true
 }

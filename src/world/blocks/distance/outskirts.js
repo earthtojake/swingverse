@@ -1,7 +1,7 @@
 import { Box3,BufferAttribute,Frustum,Matrix4,Vector3 } from 'three'
 import { Batch,rng } from '../../batch.js'
 import { lot,cityMesh } from './masonry.js'
-import { distanceLight } from './light.js'
+import { distanceLight,shopLight } from './light.js'
 import { avenue } from './avenue.js'
 import { skylineBlock } from './skyline.js'
 import { GLASS,MILL } from './panes.js'
@@ -107,7 +107,8 @@ function paving(b,x1,x2,z1,z2){
 }
 
 export function outskirts(ctx,atlas,washes,tiles){
-  const material=distanceLight(ctx,atlas,washes,tiles)
+  const material=distanceLight(ctx,atlas,washes)
+  const storefronts=shopLight(material,tiles)
   const skyline=distantAir(ctx)
   const place=parcel.bind(null,inland(ctx.crossing===true?crossing:borough))
   const banks=vast(ctx,material,skyline)
@@ -150,7 +151,7 @@ export function outskirts(ctx,atlas,washes,tiles){
         for(let n=within?last+2:beside?last+1:18;n<=40;n++)place(b,k,n)
       })
     }
-    banks.push(strip(ctx,material,row,true),strip(ctx,material,district,false))
+    banks.push(strip(ctx,storefronts,row,true),strip(ctx,material,district,false))
   }
   view(ctx,skyline,banks)
 }
@@ -163,7 +164,7 @@ const view=attachment('outskirts',(ctx,skyline,banks)=>{
   // light of the far city, from its own buildings while it is away: the
   // same footprints, heights and paint, so only the detail changes when
   // the district itself arrives. Each building is a list of boxes.
-  const {material}=banks.find(bank=>bank.ranges).mesh
+  const {material}=banks.find(bank=>bank.ranges&&!bank.near).mesh
   const extent=inland(ctx.crossing===true?crossing:borough)
   ctx.distant=(name,sites)=>{
     const pieces=sites.map(({x,z,boxes},i)=>b=>{

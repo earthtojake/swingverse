@@ -331,6 +331,7 @@ export function hud(blocks,water,north) {
   const watch=get('.watch'),leg=get('.leg'),total=get('.total'),timer=get('time'),caption=get('.note')
   const split=get('.split'),hint=get('.hint')
   const named=get('.hint .city')
+  const instruction=get('.hint .line')
   const calm=matchMedia('(prefers-reduced-motion: reduce)')
   let fade=0
   const tip=get('.tip'),arrow=get('.tip .arrow'),range=get('.range')
@@ -442,6 +443,7 @@ export function hud(blocks,water,north) {
     const racing=timed(run)
     watch.hidden=!racing
     if (run.hint) {
+      text(instruction,run.roaming ? 'Free roam' : 'Hit every checkpoint')
       const name=run.named?.() || cityName()
       text(named,name)
       if (named.classList.contains('long')!==name.length>14) named.classList.toggle('long')

@@ -50,6 +50,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
   }
   on(document,'pointerlockchange',()=>{
     hand.reset()
+    held.shoot?.set('mouse',false)
     if (captured()) {
       if (state.paused) return document.exitPointerLock()
       locked = true
@@ -204,7 +205,10 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     const target = (touch ? land(buttons,e.clientX,e.clientY)?.button : e.target.closest('[data-hold]')) ?? canvas
     const source = { target, id, x:e.clientX, y:e.clientY, ox:e.clientX, oy:e.clientY }
     const action = target.dataset.hold
-    if (e.pointerType === 'mouse' && (captured() || action)) return
+    if (e.pointerType === 'mouse' && (captured() || action)) {
+      if (state.roaming && captured() && e.button===0) held.shoot.set('mouse',true)
+      return
+    }
     if (!action && (touch || e.button === 0) && onMap(source.x,source.y)) {
       // A press on the corner map: a click or tap opens the big map, and
       // dragged away it turns the view, as anywhere else.
@@ -347,6 +351,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     }
   }
   function up(e) {
+    if (e.pointerType==='mouse' && (e.button===0 || e.type==='pointercancel')) held.shoot?.set('mouse',false)
     const p = active.get(e.pointerId)
     if (!p) return
     release(p)

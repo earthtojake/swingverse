@@ -386,6 +386,7 @@ async function moves(page,send,home,jump,grip){
 // puts the player back on the tower, facing the course.
 async function trial(page){
   const press=key=>page.keyboard.press(key)
+  if(await page.locator('.ink-controls.roaming').count())await press('y')
   await press('r')
   await onSummit(page)
   assert(await page.locator('.ink-route .watch').isHidden(),'Clock shown before the start ring')
