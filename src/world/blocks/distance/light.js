@@ -459,19 +459,12 @@ const fragmentShader=/* glsl */`
   }
 `
 
-export function distanceLight(ctx,atlas,washes,tiles){
+export function distanceLight(ctx,atlas,washes){
   const {sun,paint,time,night,strokeSheet}=ctx.u
   const defines=strokeSheet?{BRUSH:1}:{}
   if(ctx.borough===true)defines.BOROUGH=1
   const uniforms={sun,paint,time,night,strokeSheet,
     plates:{value:panes(ctx.low || ctx.borough===true)},asphalt:{value:asphalt(ctx.borough===true)}}
-  if(tiles){
-    uniforms.signs={value:tiles.map}
-    const returns=[...tiles.grilles.slice(0,6),...tiles.sashes.slice(0,2),
-      tiles.glass[1],tiles.glass[6],tiles.glass[10],tiles.glass[12]]
-    uniforms.shopReturns={value:returns.map(uv=>new Vector4(...uv[0],...uv[2]))}
-    defines.SHOPS=1
-  }
   if(atlas && washes){
     uniforms.rooms={value:atlas.map}
     uniforms.washes={value:washes.map}
@@ -479,5 +472,19 @@ export function distanceLight(ctx,atlas,washes,tiles){
   }
   return new ShaderMaterial({
     vertexColors:true,defines,uniforms,vertexShader,fragmentShader
+  })
+}
+
+// Only avenue.js emits storefronts and sign cards. A runtime branch still
+// made the whole skyline pay for their shader on Metal. Share the textures
+// and frame uniforms, and compile the shop code only for those avenues.
+export function shopLight(material,tiles){
+  if(!tiles)return material
+  const returns=[...tiles.grilles.slice(0,6),...tiles.sashes.slice(0,2),
+    tiles.glass[1],tiles.glass[6],tiles.glass[10],tiles.glass[12]]
+  return new ShaderMaterial({
+    vertexColors:true,defines:{...material.defines,SHOPS:1},vertexShader,fragmentShader,
+    uniforms:{...material.uniforms,signs:{value:tiles.map},
+      shopReturns:{value:returns.map(uv=>new Vector4(...uv[0],...uv[2]))}}
   })
 }
