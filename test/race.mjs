@@ -1087,7 +1087,7 @@ async function gamepad(){
   await press(A)
   assert.notEqual(await page.evaluate(()=>document.activeElement?.className),'ink-live on')
   await run()
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ink-live')).visibility==='hidden')
+  await stepsBack(page,'Gamepad results')
   await page.waitForTimeout(600)
   await card('.place.rank').waitFor()
   assert.equal(posts(calls,'/race/submit')[0].body.input,'gamepad')

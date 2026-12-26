@@ -201,6 +201,7 @@ export function createRoutes(ctx, own = chosen) {
     if (run.state === 'left' && t-run.left > fadeTime) clear()
     if (run.state === 'ready' && !inside(p)) {
       clear('run')
+      run.hint = false
       run.passed = t
       news.push({type:'start'})
     }

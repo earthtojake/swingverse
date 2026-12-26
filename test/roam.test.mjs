@@ -32,6 +32,15 @@ function finish(c){
   for(const ring of rings)c.through(ring)
 }
 
+test('the city title clears when the clock starts even without a key press',()=>{
+  const {routes,at}=course()
+  at(start.x,start.y,start.z)
+  assert.equal(routes.titled,true)
+  at(start.x+start.r+4,start.y-10,start.z)
+  assert.equal(routes.state,'run')
+  assert.equal(routes.titled,false)
+})
+
 test('roam: after a finish and free roam, nothing of the course is left until a restart',()=>{
   const c=course(),{routes}=c
   finish(c)
