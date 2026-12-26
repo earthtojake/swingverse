@@ -300,11 +300,14 @@ export function createLens(camera,motor,ctx={}){
     // round behind the way the player is going (follow.js), in a race and
     // out of one, with the stick held or not. Without, only a hands-free
     // coast brings it round to the flight.
+    // With the wing open, keep looking where the player aimed even during
+    // a long descent. The optional follow assist can still turn the view.
+    const freeLook=captured||a.soaring
     if(lens.assist){
       if(!instant&&!facing)trail(dt,input,aerial,p)
     }else{
       turning=0
-      if(!captured&&!steering&&aerial&&planar>4.5&&!a.wall&&!a.ascent){
+      if(!freeLook&&!steering&&aerial&&planar>4.5&&!a.wall&&!a.ascent){
         const turn=difference(Math.atan2(-v.x,-v.z),yaw)
         const guide=smoothstep(yawRest,.56,1.45)*smoothstep(planar,5,15)
         yaw+=clamp(turn*1.85,-1.42,1.42)*guide*dt
@@ -316,7 +319,7 @@ export function createLens(camera,motor,ctx={}){
     const cy=cos(drawYaw),sy=sin(drawYaw)
     const lateral=v.x*cy-v.z*sy
     const forward=-v.z*cy-v.x*sy
-    if(aerial&&!captured){
+    if(aerial&&!freeLook){
       const drop=clamp(-v.y/29,-.78,1.)
       const low=1-smoothstep((a.clearance??150)/max(-v.y,1),.18,.91)
       const angle=.225+.318*drop+.23*smoothstep(p.y,4,50)+plunge*(.31-.508*low)
@@ -324,7 +327,7 @@ export function createLens(camera,motor,ctx={}){
       const adjust=approach(pitch,aim,(3.9+1.45*load)*flight*smoothstep(pitchRest,.36,1.18),dt)
       pitch+=clamp(adjust-pitch,-1.84*dt,1.68*dt)
       travel=max(travel,flight)
-    }else if(!captured&&travel>.2){
+    }else if(!freeLook&&travel>.2){
       const settle=smoothstep(pitchRest,.36,.93)
       if(settle>0)pitch=approach(pitch,clamp(pitch,-.24,.161),6*settle,dt)
       travel-=dt*.87
@@ -335,7 +338,7 @@ export function createLens(camera,motor,ctx={}){
     // With the mouse captured a long fall used to leave the street off
     // screen until impact. Tip the eye over the shoulder on a sustained
     // drop. Don't steer, alter the hook choice or fight a manual orbit.
-    const descending=captured&&a.mode==='air'&&v.y<0&&!a.ascent
+    const descending=captured&&!a.soaring&&a.mode==='air'&&v.y<0&&!a.ascent
     if(!descending||a.drop<1)following=override=false
     else if(a.drop>(input.dive?9:32)&&a.clearance>36&&pitchRest>.77&&pitch>-.19)following=true
     const contact=a.clearance/max(-v.y,1)
@@ -343,7 +346,7 @@ export function createLens(camera,motor,ctx={}){
     // Track the upward tangent after the low point, then let the city
     // settle back into view at the crest. This moves the eye only. A
     // vertical mouse adjustment immediately takes over at the same angle.
-    const lifting=aerial&&aimForward>4&&!a.wall&&!a.ascent&&
+    const lifting=aerial&&!a.soaring&&aimForward>4&&!a.wall&&!a.ascent&&
       (a.mode==='swing'&&a.tension>.12 || a.mode==='air'&&a.releaseRise>0)
     const pull=lifting?smoothstep(v.y,1,26)*smoothstep(aimForward,4,22)*
       smoothstep(pitchRest,.17,.59)*(1-smoothstep(pitch,.59,.96)):0

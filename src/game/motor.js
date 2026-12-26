@@ -759,7 +759,7 @@ export function createMotor(ctx) {
     // Leaving a low pipe on foot should not launch a jog into a sprint.
     // Restore free flight immediately at a roof edge or on a fresh cast.
     if (stepDown && (grip || dive || !feet.below(p.x,p.y,p.z,1.5,.02))) stepDown = false
-    if (action.soaring) action.bank = sail(v,forward,input,dt)
+    if (action.soaring) action.bank = sail(v,forward,input,dt,gravity*(1-drag))
     else if (!rising) steer(dt,steering,dive,hand,input.run,stepDown ? pace(input) : 12)
     if (action.anchor && !rope.swing(dt,heading,steering,input.run,pitch,rising,ascent.aiming())) {
       if (rising || ascent.aiming()) rope.release(.12)
