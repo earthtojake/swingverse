@@ -12,9 +12,34 @@ An open-world, third-person rope-swinging game in a painterly Brooklyn at dusk. 
 
 ## Controls
 
+You start in **free roam**. Press **Y** to start the city's timed course from the summit, or choose the course from the Map menu. Y during a city race returns to free roam where you are. R repeats the selected start, so you can retry a race after missing a checkpoint. Timed courses use the original movement rules.
+
+### Free roam
+
+| Move | Keyboard and mouse | Standard gamepad |
+| --- | --- | --- |
+| Launch straight up from the ground, a wall or open water | X | D-pad up |
+| Steer harder and build speed | Shift + direction | LT + left stick |
+| Open or close the glider in the air | G | X |
+| Steepen the glide, flare, bank | W, S, A/D | Left stick |
+| Fire a web at the reticle, hold to pull | Left click after capturing the mouse, or Z | D-pad right |
+| Strike in reach | F | Left stick click |
+| Start or stop a drone patrol | J | D-pad down |
+| Cross to the far side when the prompt appears | B | D-pad left |
+
+Try X from the street, open the glider near the top of the jump and press W to build speed. Pull back on S to climb using that speed. A fresh swing, a dive, a jump or contact folds the wing. You can still use the usual Space zip.
+
+Meet a building squarely on a swing and keep pressing into it. After the initial rush you can let go of the direction to hang on a flat wall, move sideways or down, or hold Shift to climb faster. You can keep E held through the catch. Release it and press again to swing off. Space kicks away and Q drops. A glancing pass stays a pass.
+
+Click once to capture the mouse. Aim the ring at a wall or vehicle and hold a shot to pull yourself toward it. A web on a drone works the other way around. Hold to reel it in and strike, or land three shots. A red line warns where it will charge. Move out of its path. Disable three drones before taking three hits to clear the patrol.
+
+The crossing restores horizontal speed from your approach. It releases any line and raises you if a roof is in the way. Manhattan may need a moment to load the far side. Touch keeps the original three action buttons.
+
+### Shared moves
+
 You start on top of the tallest tower. Hold **W + E** to leap and catch a line. It stays on for as long as you hold it: let go of **E** on the upswing to launch, and press it again to catch the next one. Each press catches one line: if it comes off with **E** still down, at a landing or where it can no longer hold, nothing new is cast until you let go and press again. Only a line lost in mid-dive, still falling fast, leaves a held **E** another catch. For a faster dive, sprint with **W + Shift**, jump with **Space** and hold **Q**, then switch to **E** near the rooftops and release on the upswing for height. Move into a wall to climb.
 
-Speed builds over a chain of well-timed releases: let go early on the upswing to be thrown forward, later to be thrown up. In the air your momentum is your own: the stick only bends the flight, so use a rope zip to change direction, or to reach a roof edge ahead and spring off it. Near a building's corner, a hard turn on the line with the stick or the keys, or a flick of Swing on a touch screen, whips you round it at full speed. A turn of the view alone never trades a held line for another. Fly into a wall and you run up it on the speed you brought. Meet one at a glance with no line on, on foot or in the air below swinging speed, and you run along it instead, keeping your pace and coming down slowly: **Space** kicks off it, away and up, letting the stick go hops off, and holding the stick into the wall climbs it. Land fast and you roll it out.
+Speed builds over a chain of well-timed releases: let go early on the upswing to be thrown forward, later to be thrown up. In a timed race the stick only bends the flight. A rope zip can change direction or reach a roof edge ahead and spring off it. Near a building's corner, a hard turn on the line with the stick or the keys, or a flick of Swing on a touch screen, whips you round it at full speed. A turn of the view alone never trades a held line for another. Fly into a wall and you run up it on the speed you brought. Meet one at a glance with no line on, on foot or in the air below swinging speed, and you run along it instead, keeping your pace and coming down slowly: **Space** kicks off it, away and up, letting the stick go hops off, and holding the stick into the wall climbs it. Land fast and you roll it out.
 
 On a touch screen the three action buttons sit together under the right thumb: Swing where it rests, Jump above it and Dive below. The thumb finds them by feel, from well outside their drawn edges, and after a jump or a dive can slide back down onto Swing without lifting, to catch a line again. A thumb on Swing stays on Swing however far it drags to aim. A pressed button lights up and, where the phone can, gives a short pulse; **Vibration** in the pause menu turns that off, and reduced motion silences it.
 
@@ -42,7 +67,7 @@ Keyboard shortcuts:
 | --- | --- |
 | R | Restart on the summit; during a race or on its results card, a clean retry (V works too) |
 | Tab | Leaderboard (Tab again to close; Shift+Tab moves between buttons) |
-| F | Face the next checkpoint in a race (T works too) |
+| F | Strike in free roam or face the next checkpoint in a race (T works too for checkpoints) |
 | N | Big map (N again, Esc or a click outside it to close) |
 | P or Esc | Pause |
 | M | Music on or off, the radio or the soundtrack (also the switch in its tuner) |
@@ -56,7 +81,7 @@ The game's music is live radio from New York: WFUV, a public station, played str
 
 ### The race
 
-The race starts on the summit where you arrive, facing the river, and the clock starts the moment you leave the roof, however you leave it. Hit each checkpoint of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A checkpoint counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The checkpoint to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you (click or tap it, or press **N**, for a big map of the whole city, north up, with its districts and landmarks named and the course drawn on it, to drag and zoom while the game waits; click or tap a spot on it and **Go here** takes you there, standing on the nearest roof or street, in free roam; during a run, a player's course's too, the button reads **End run & go here**, and the run ends there, with no time and nothing on the board), and an arrow at the edge of the screen gives the way and the distance when the checkpoint is out of view. Press **T**, or tap the arrow, and the view turns to face that checkpoint: the view only, so the flight stays yours. **Restart** (**R**, or Restart in the pause menu) takes you back to the summit, and during a run it retries. Out of a run, where the clock shows in one, the corner says **Free roam**, with **R** to start the course, or **Ready** on the summit while the clock waits. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), every finished run goes on it at once, under your name: the first time, one the game picks for you, which it keeps. The results card gives your time, your rank with the players just above and below you, and your name, which **Change** edits in place. **Retry** (**R**) starts again from the summit; **Free roam** (**Esc**) keeps playing where you finished, with no course: the checkpoints come back only when you restart.
+After you select the city race, the clock starts the moment you leave the summit roof. Hit each checkpoint of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A checkpoint counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The checkpoint to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you (click or tap it, or press **N**, for a big map of the whole city, north up, with its districts and landmarks named and the course drawn on it, to drag and zoom while the game waits; click or tap a spot on it and **Go here** takes you there, standing on the nearest roof or street, in free roam; during a run, a player's course's too, the button reads **End run & go here**, and the run ends there, with no time and nothing on the board), and an arrow at the edge of the screen gives the way and the distance when the checkpoint is out of view. Press **T**, or tap the arrow, and the view turns to face that checkpoint: the view only, so the flight stays yours. **Restart** (**R**, or Restart in the pause menu) takes you back to the summit, and during a run it retries. Out of a run, where the clock shows in one, the corner says **Free roam**, with **R** to start the course, or **Ready** on the summit while the clock waits. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), every finished run goes on it at once, under your name: the first time, one the game picks for you, which it keeps. The results card gives your time, your rank with the players just above and below you, and your name, which **Change** edits in place. **Retry** (**R**) starts again from the summit; **Free roam** (**Esc**) keeps playing where you finished, with no course: the checkpoints come back only when you restart.
 
 ### Courses
 
@@ -137,6 +162,7 @@ The batch copies positions, normals and UVs and adds vertex color, surface kind,
 ```sh
 npm test               # play-count unit tests, then browser checks on a test build
 npm run test:footing   # movement and climbing against the real city geometry
+node test/roam-input.mjs  # keyboard and mouse controls in Chrome
 ```
 
 `npm test` runs the [play-count tests](test/activity.test.mjs) and the [race attempt tests](test/attempts.test.mjs) on Node's SQLite, builds `out/test` and drives it in headless Chromium through a temporary local Worker ([`test/browser.mjs`](test/browser.mjs)): delivery, keyboard, mouse, simulated touch in both orientations, the race, audio and the visual toggles. The leaderboard's own tests ([`test/race.test.mjs`](test/race.test.mjs), and [`test/race-names.test.mjs`](test/race-names.test.mjs) for the boards kept by name) run with the play-count tests. Screenshots go to `out/shots/`. Playwright's Chromium is used if installed (`npx playwright install chromium`); otherwise set `CHROME` to a Chromium executable. Software WebGL works but is slow, so allow several minutes.

@@ -1,5 +1,5 @@
 // Bits follow the browser's standard gamepad button order.
-const A=1, B=2, Y=1<<3, LB=1<<4, RB=1<<5, LT=1<<6, RT=1<<7, VIEW=1<<8, MENU=1<<9, RS=1<<11
+const A=1, B=2, X=4, Y=1<<3, LB=1<<4, RB=1<<5, LT=1<<6, RT=1<<7, VIEW=1<<8, MENU=1<<9, LS=1<<10, RS=1<<11
 const UP=1<<12, DOWN=1<<13, LEFT=1<<14, RIGHT=1<<15
 
 // There is no polling until the browser reports a recognised standard pad.
@@ -117,6 +117,14 @@ export function gamepad(on, state, held, ui, invoke) {
     held.grip.set('pad',bits & RT)
     held.jump.set('pad',bits & A)
     held.dive.set('pad',bits & B)
+    if (state.roaming) {
+      held.boost.set('pad',bits & UP)
+      held.soar.set('pad',bits & X)
+      held.strike.set('pad',bits & LS)
+      held.shoot.set('pad',bits & RIGHT)
+      held.patrol.set('pad',bits & DOWN)
+      if (down & LEFT) invoke('crossCity')
+    }
   }
 
   on(window,'gamepadconnected',e=>{

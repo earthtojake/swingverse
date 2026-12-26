@@ -183,7 +183,8 @@ export function createRoutes(ctx, own = chosen) {
     run.t = t
     run.motor = motor
     // The first move of the page's play takes the title card away.
-    if (run.hint && input && (input.x || input.y || input.jump || input.grip || input.dive)) run.hint = false
+    if (run.hint && input && (input.x || input.y || input.jump || input.grip || input.dive ||
+        input.boost || input.patrol || input.shoot || input.strike)) run.hint = false
     if (run.roaming) return last.copy(p)
     if (!moved) {
       last.copy(p)
@@ -289,6 +290,9 @@ export function createRoutes(ctx, own = chosen) {
     // The start and the checkpoints, for the big map to draw.
     way:{start,course},
     get roaming(){return run.roaming},
+    // A run that strays keeps its fading result and the option to retry.
+    // Before the first tick, idle can still mean waiting on the start roof.
+    get free(){return run.roaming || moved && (run.state==='left' || run.state==='idle')},
     get titled(){return run.hint},
     get state(){return run.state},
     get active(){return run.state === 'run' || run.state === 'done'},

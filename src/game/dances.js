@@ -1,13 +1,14 @@
 import { DANCES } from '../player/dance.js'
 
-// G dances at once: the dance last chosen in this browser, else the first.
+// K dances at once: the dance last chosen in this browser, else the first.
 // While it plays, Left and Right switch to the one before or after it, round
-// the list, and a short note names it. G again stops it, and so does
+// the list, and a short note names it. K again stops it, and so does
 // anything that already ends a dance: a step, a jump or a swing.
 const key = 'swing-dance'
 
 // Whether this tick's input ends a dance: a step, a jump or a swing.
-export const ends = input => !!(input.x || input.y || input.jump || input.grip || input.dive)
+export const ends = input => !!(input.x || input.y || input.jump || input.grip || input.dive ||
+  input.boost || input.strike || input.shoot || input.patrol)
 
 // The keys that switch the dance while one plays, and the action each asks.
 export const switches = {ArrowLeft:'previousDance', ArrowRight:'nextDance'}
@@ -49,7 +50,7 @@ export function dancer({actor, say=()=>()=>{}, storage=()=>localStorage}) {
   }
   return {
     get on() { return !!actor().dancing },
-    // G: start the chosen dance, or stop the one playing.
+    // K: start the chosen dance, or stop the one playing.
     toggle() {
       if (actor().dancing) stop()
       else start(chosen())

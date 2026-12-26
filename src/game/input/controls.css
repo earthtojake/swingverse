@@ -551,3 +551,19 @@ body:has(.ink-controls dialog[open])::after {
   .ink-controls * {transition:none!important}
   .ink-controls .cue {animation-timing-function:step-end}
 }
+.ink-controls.roaming .cue .race-key,
+.ink-controls:not(.roaming) .cue .roam-key {display:none!important}
+.ink-controls:not(.roaming) :is(.web-aim,.patrol) {display:none}
+.ink-controls .web-aim {
+  position:absolute;left:50%;top:50%;translate:-50% -50%;pointer-events:none;
+  width:11px;height:11px;border:2px solid #fff6de;border-radius:50%;
+  box-shadow:0 0 0 1px #18162ebd,inset 0 0 0 1px #18162ebd;
+}
+.ink-controls .web-aim[data-aim="latched"] {background:#60f8de;border-color:#173035}
+.ink-controls .web-aim[data-aim="danger"] {border-color:#ff503b;outline:3px solid #401a26}
+.ink-controls .patrol {
+  position:absolute;left:50%;bottom:calc(var(--bottom) + 86px);transform:translateX(-50%);
+  padding:7px 15px 9px;background:#161328e8;color:#fff3d8;text-align:center;
+  width:max-content;max-width:92vw;font:italic 800 18px/1.12 'Barlow Condensed',sans-serif;
+  clip-path:polygon(1% 4%,100% 0,99% 96%,0 100%);pointer-events:none;
+}

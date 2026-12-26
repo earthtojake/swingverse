@@ -12,6 +12,7 @@ import { zipline, ZIP } from './motion/zip.js'
 import { tether } from './motion/tether.js'
 import { stance } from './motion/stance.js'
 import { wallRun } from './motion/wallrun.js'
+import { LIFT_OFF, sail } from './motion/flight.js'
 
 // Bumped whenever a change to the movement would alter a timed run. Each
 // leaderboard row records the version it was set on; boards carry over.
@@ -47,7 +48,10 @@ const wrap = angle => Math.atan2(Math.sin(angle),Math.cos(angle))
 export function createMotor(ctx) {
   const geo = geometry(ctx,home)
   const waterAt = ctx.crossing ? ctx.waterAt || ((x,z) => z < -135 && z > -662) : null
-  const {wind,leaving,boundary} = winds(ctx)
+  const {wind,leaving,boundary,crossingAt} = winds(ctx)
+  // Manhattan starts above the race's soft ceiling. Leave one full
+  // vertical launch above either starting roof in free roam.
+  const headroom = Math.max(480,(ctx.summit?.position?.[1] ?? 460)+LIFT_OFF**2/(2*G)+5)
   const feet = body(geo,waterAt,leaving,ctx.pond)
   const p = new Vector3(), v = new Vector3(), ride = new Vector3()
   const grade = new Vector3(), toeGrade = new Vector3()
@@ -57,7 +61,7 @@ export function createMotor(ctx) {
     wall:null, support:null, grade:null, sample:null, impact:0, tension:0, dive:false, touchdown:Infinity, rise:0, crest:0,
     boundary:false, ascent:null, hoist:null, holdDist:0, releaseRise:0,
     move:null, moveAge:0, flow:0, slack:0, releaseQuality:0, releaseAge:Infinity, hang:0, speed:0, swivel:0,
-    cornerLeft:null, cornerRight:null, runWall:null}
+    cornerLeft:null, cornerRight:null, runWall:null, freestyle:false, soaring:false, bank:0, crawling:false}
   // `geo` answers what stands where, for whatever asks without moving (courses/place.js).
   const motor = {position:p, velocity:v, yaw:Math.PI, runSpeed:0, action, reset, step, cast:geo.cast, geo, street:feet.street,
     limits:limits(geo)}
@@ -109,6 +113,8 @@ export function createMotor(ctx) {
   }
 
   function mode(name) {
+    if (name !== 'air') action.soaring = false
+    if (name !== 'wall') action.crawling = false
     action.move = null
     lastFace = null
     stepDown = false
@@ -122,6 +128,9 @@ export function createMotor(ctx) {
   }
 
   function reset(position=home,yaw=Math.PI,start=0) {
+    action.soaring = action.crawling = action.freestyle = false
+    action.bank = 0
+    action.crossing = null
     if (Array.isArray(position)) p.fromArray(position)
     else p.copy(position)
     v.set(0,0,0)
@@ -231,7 +240,10 @@ export function createMotor(ctx) {
     braced = pushing = grace = buffer = 0
     motor.yaw = Math.atan2(-action.wall.x,-action.wall.z)
     if (walls.short() || walls.canVault()) mode('vault')
-    else mode('wall')
+    else {
+      mode('wall')
+      action.crawling = action.freestyle && walls.canTraverse()
+    }
     return true
   }
 
@@ -549,11 +561,13 @@ export function createMotor(ctx) {
       if (speed > 2) {
         const angle = Math.atan2(heading.x*v.z-heading.z*v.x,dot)
         const cap = 1.05+.75*action.tension+1.4*MathUtils.smoothstep(-dot/speed,0,.6)
+          +(action.freestyle ? (power ? 1.25 : .55) : 0)
         const yaw = clamp(angle*6,-cap,cap)*amount*dt
         const c = Math.cos(yaw), q = Math.sin(yaw)
         v.set(v.x*c+v.z*q,v.y,v.z*c-v.x*q)
-        if (speed < (power ? 28 : 22)) {
-          const drive = Math.min((power ? 28 : 22)-speed,dt*14*amount)
+        const pace = action.freestyle ? (power ? 47 : 32) : (power ? 28 : 22)
+        if (speed < pace) {
+          const drive = Math.min(pace-speed,dt*(action.freestyle && power ? 24 : 14)*amount)
           v.x += drive*v.x/speed
           v.z += drive*v.z/speed
         }
@@ -572,7 +586,9 @@ export function createMotor(ctx) {
     const carry = MathUtils.smoothstep(speed,AIR_HOP,AIR_CARRY)
     if (carry > 0 && speed > .5) {
       const angle = Math.atan2(heading.x*v.z-heading.z*v.x,dot)
-      const rate = Math.min(AIR_TURN,AIR_LEAN/speed)*amount*carry*dt
+      const turn = action.freestyle ? Math.min(power ? 2.8 : 2,(power ? 94 : 62)/speed)
+        : Math.min(AIR_TURN,AIR_LEAN/speed)
+      const rate = turn*amount*carry*dt
       // Shaving a projecting corner at full tilt is the one firm correction.
       const yaw = skim ? clamp(angle*7,-2.4,2.4)*amount*dt : clamp(angle,-rate,rate)
       const c = Math.cos(yaw), q = Math.sin(yaw)
@@ -587,7 +603,7 @@ export function createMotor(ctx) {
       v.add(delta)
     }
     // Leaning forward still builds a slow drift up to gliding pace.
-    const glidePace = grip ? 22 : dive ? 21 : cruise
+    const glidePace = action.freestyle && power ? 48 : grip ? 22 : dive ? 21 : cruise
     if (carry > 0 && dot > .7*speed && speed < glidePace) {
       const drive = Math.min(glidePace-speed,dt*19*amount*carry)
       v.x += drive*v.x/speed
@@ -627,6 +643,16 @@ export function createMotor(ctx) {
     if (toe && leapTime < .155 && v.y > 0 && launch.dot(heading) > 0) {
       v.x = launch.x
       v.z = launch.z
+    }
+    // Transfer a run-up to the hands on the face we actually hit.
+    // Consume the old press so keeping E down cannot immediately kick off.
+    if (action.freestyle && action.ascent && !dive && buffer<=0 &&
+        intent.dot(action.ascent)<-.54 && (action.hoist>=.36 || !grip && !coast) &&
+        v.y>=-10 && catchWall(ascent.contact())) {
+      ascent.clear()
+      coast = false
+      if (grip) spent = true
+      return
     }
     // A wall run made without the line ends at a jump, a dive or a pull
     // away from the wall. Taking the line up carries it on as usual.
@@ -733,7 +759,8 @@ export function createMotor(ctx) {
     // Leaving a low pipe on foot should not launch a jog into a sprint.
     // Restore free flight immediately at a roof edge or on a fresh cast.
     if (stepDown && (grip || dive || !feet.below(p.x,p.y,p.z,1.5,.02))) stepDown = false
-    if (!rising) steer(dt,steering,dive,hand,input.run,stepDown ? pace(input) : 12)
+    if (action.soaring) action.bank = sail(v,forward,input,dt)
+    else if (!rising) steer(dt,steering,dive,hand,input.run,stepDown ? pace(input) : 12)
     if (action.anchor && !rope.swing(dt,heading,steering,input.run,pitch,rising,ascent.aiming())) {
       if (rising || ascent.aiming()) rope.release(.12)
       else rope.launch(heading,false)
@@ -755,7 +782,8 @@ export function createMotor(ctx) {
     // Only travel over the ground is capped: a swing chain's pace, plus
     // whatever a fast catch or a good release has banked, bleeding away.
     // The fall itself is left to gravity and its own terminal speed.
-    const limit = dive ? 57 : SWING_PACE+SWING_FLOW*action.flow+(hand && input.run ? 4 : 0)
+    const limit = action.soaring ? 114 : action.freestyle ? (dive ? 80 : 48+25*action.flow+(input.run ? 12 : 0))
+      : dive ? 57 : SWING_PACE+SWING_FLOW*action.flow+(hand && input.run ? 4 : 0)
     const retention = action.catchAge < 5 && before > 55 ? 2.4 : 8
     const across = flat(v), most = Math.max(limit,(action.anchor ? before : level)-retention*dt)+paid
     if (across > most) {
@@ -765,7 +793,7 @@ export function createMotor(ctx) {
     v.clampLength(0,114)
     ascent.ramp(heading,dt)
     canopy.rise(heading,G)
-    wind(p,v,dt,true,heading)
+    wind(p,v,dt,true,heading,action.freestyle ? headroom : 480)
     // Sweep the short tuck with the body. It carries no lateral
     // momentum into the cast and yields immediately to manual input.
     if (shoulder) {
@@ -785,6 +813,7 @@ export function createMotor(ctx) {
     }
     const speedIn = flat(v)
     const {support:floor,side,impact,head} = feet.move(p,v,dt,false,steering > .05 ? heading : null,grip)
+    if (side || head || floor) action.soaring = false
     if (shoulder || pushOff && side && !grip) v.x = v.z = 0
     toe = !!side && side.s.maxY-p.y < 1.2
     if (side || head) rope.cancel()
@@ -1066,6 +1095,10 @@ export function createMotor(ctx) {
       }
       if (floor && walls.covering()) pushing = .1
       mode(floor ? 'ground' : 'air')
+    } else if (action.crawling && !action.lip && intent.dot(action.wall)>-.18) {
+      const floor = walls.traverse(dt,intent)
+      if (floor) land(floor,0)
+      else if (floor===false) mode('air')
     } else if (cling > 0 && action.mode === 'wall' && intent.lengthSq() < .01) {
       cling -= dt
       v.set(0,0,0)
@@ -1075,7 +1108,7 @@ export function createMotor(ctx) {
       mode('air')
       wallWait = .12
     } else if (walls.canVault()) mode('vault')
-    else if (!walls.ascend(dt,intent,input.dive ? 0 : G)) {
+    else if (!walls.ascend(dt,intent,input.dive ? 0 : G,input.run)) {
       mode('air')
       wallWait = .19
     }
@@ -1103,6 +1136,10 @@ export function createMotor(ctx) {
 
   function step(t,dt,input={},viewYaw=0,viewPitch=0) {
     if (!(dt > 0)) return
+    action.freestyle = !!input.freestyle
+    if (!action.freestyle || input.dive || input.gripDown || input.jumpDown || input.jump || line || runner.on)
+      action.soaring = false
+    if (!action.soaring) action.bank = 0
     if (river) {
       action.splashAge += dt
       action.wetTouch = false
@@ -1203,8 +1240,10 @@ export function createMotor(ctx) {
     heading.copy(intent.lengthSq() > .0025 ? intent : forward).normalize()
 
     action.boundary = boundary(p,heading)
+    action.crossing = action.freestyle ? crossingAt(p,v,heading,action.crossing) : null
     const pressed = !!(input.grip || input.gripDown) && !input.gripUp && !input.dive && !action.boundary
     const cast = input.gripDown || (pressed && !lastGrip)
+    if (cast) action.soaring = false
     // A line that ends with the button still down, at a landing, in water,
     // under a ceiling, at the end of a corner swing or a climb, or where it
     // can no longer hold, is not followed by another: the button counts as
@@ -1238,6 +1277,27 @@ export function createMotor(ctx) {
     action.moveAge += dt
     lastGrip = pressed
     if (action.anchor || action.mode === 'swim') runner.rest()
+    if (action.freestyle && input.reeling && support && !grip && !tapped) takeOff(Math.max(5,v.y))
+    if (action.freestyle && input.boost && !input.dive &&
+        (support || action.wall || (action.mode === 'swim' && river.launchClear()))) {
+      rope.release()
+      ascent.clear()
+      v.set(0,0,0)
+      takeOff(LIFT_OFF)
+      wallWait = .26
+      landed = false
+      slide = 0
+      zip.restore()
+    }
+    if (action.freestyle && input.soar && !support && !action.wall && !action.lip && !line &&
+        !runner.on && !action.ascent && !input.dive && !tapped && !cast && action.mode !== 'swim') {
+      if (action.anchor) {
+        rope.release()
+        spent = true
+      }
+      mode('air')
+      action.soaring = !action.soaring
+    }
     if (action.mode === 'swim') {
       swim(dt,input,grip,cast)
       platform()
@@ -1317,7 +1377,7 @@ export function createMotor(ctx) {
       walk(dt,input,grip)
       if (!action.wall) face(intent.x,intent.z,dt)
     } else {
-      fly(dt,input,grip,viewPitch)
+      fly(dt,input,grip && !action.soaring,viewPitch)
       if (action.ascent) {
         ascent.measure()
         motor.yaw = Math.atan2(-action.ascent.x,-action.ascent.z)

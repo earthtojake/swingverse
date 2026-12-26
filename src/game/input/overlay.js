@@ -4,6 +4,7 @@ import { icon, ring } from './ink.js'
 import { fill } from './stub.js'
 import { markup as menuCard, key, SETTINGS, spoken, offered } from './menu.js'
 import { keeper } from './keep.js'
+import { sightX } from '../patrol.js'
 
 const touch = (role, label) => `
   <button data-hold="${role}" type="button" aria-label="${label}">
@@ -13,6 +14,8 @@ const touch = (role, label) => `
 function markup(options) {
   return `
     <div class="play">
+      <div class="web-aim" aria-hidden="true"></div>
+      <div class="patrol" role="status" hidden></div>
       <div class="cue">
         <div class="keys">
           <span>${key('WASD')} Move</span>
@@ -20,7 +23,10 @@ function markup(options) {
           <span>${key('E')} Hold to swing</span>
           <span>${key('Space')} Jump</span>
           <span>${key('Q')} Dive</span>
-          <span class="roomy">${key('F')} Face checkpoint</span>
+          <span class="roomy race-key">${key('F')} Face checkpoint</span>
+          <span class="roam-key">${key('X')} Launch</span>
+          <span class="roam-key">${key('G')} Glide</span>
+          <span class="roomy roam-key">${key('Y')} Race</span>
           <span class="menu-key">${key('Esc')} Menu</span>
         </div>
         <div class="gamepad">
@@ -74,13 +80,30 @@ export function overlay(on, state, invoke, canPulse=false) {
     corner.insertBefore(node, corner.querySelector('.pause'))
   }
   const output = get('output'), base = get('.stick'), knob = get('.stick i')
+  const target = get('.web-aim'), score = get('.patrol')
+  target.style.left=(1+sightX)*50+'%'
+  let lastAim, lastNote
+  function combat(run) {
+    const {drone,shot}=run
+    const aim = shot.state==='caught' || shot.state==='stuck' ? 'latched' :
+      drone.active && drone.phase==='warn' ? 'danger' : ''
+    if (aim!==lastAim) target.dataset.aim=lastAim=aim
+    const note = run.message || (run.active ?
+      `Drones ${run.score}/3  ·  Hits taken ${run.hits}/3  ·  `+
+        (aim==='danger' ? 'Dodge!' : drone.pinned>0 ? 'Webbed · Pull or strike' : 'Web ×3 or strike') : '')
+    if (note!==lastNote) {
+      score.textContent=lastNote=note
+      score.hidden=!note
+    }
+  }
   const swing = get('[data-hold="grip"] svg:last-child')
   const settings = get('.settings'), full = get('.settings [data-do="fullscreen"]')
   const switches = SETTINGS.map(entry=>[entry,get('.settings [data-do="'+entry.do+'"]')])
   let mode = initial
   let lastSound = state.sound, lastMusic = state.music, hidden = state.hide, fade, summit = false, shown = false
   const notice = () => {
-    output.textContent = state.boundary ? 'City limit · Turn back' : ''
+    output.textContent = state.crossing ? (mode==='controller'?'D-pad left · Cross city':'B · Cross city') :
+      state.boundary ? 'City limit · Turn back' : ''
   }
   root.classList.add(mode)
   document.body.append(root)
@@ -220,6 +243,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     invoke('togglePause',e)
   })
   function update() {
+    root.classList.toggle('roaming',state.roaming)
     get('.play').hidden = state.hide || state.paused
     corner.hidden = state.hide
     if (summit !== state.summit) {
@@ -255,7 +279,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     const {sound} = state, score = lastMusic
     lastMusic = state.music
     paint()
-    if (fade && (state.boundary || state.paused || state.hide)) {
+    if (fade && (state.boundary || state.crossing || state.paused || state.hide)) {
       clearTimeout(fade)
       fade = null
     }
@@ -270,7 +294,7 @@ export function overlay(on, state, invoke, canPulse=false) {
   // such as Sound on. Never over the menu or the city limit. It returns a
   // function that takes this note back early, if it still shows.
   function say(text, time=1300) {
-    if (state.paused || state.hide || state.boundary) return () => {}
+    if (state.paused || state.hide || state.boundary || state.crossing) return () => {}
     cue.hidden = true
     output.textContent = text
     clearTimeout(fade)
@@ -365,7 +389,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (entry) entry.name = entry.label = name
     paint()
   }
-  return {pad, update, say, rename, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back, home, keep, dock,
+  return {pad, update, combat, say, rename, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back, home, keep, dock,
     // Whether the pause card itself is up: not the results, a board or a panel.
     get card(){return menu.open && !pauseCard.hidden},
     raceCard, atlasCard, set raceKeys(fn){raceKeys=fn}, set rumbles(fn){rumbles=fn; arrange()},

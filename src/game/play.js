@@ -4,6 +4,8 @@ import {onSigns} from '../player/signs.js'
 import {createMotor} from './motor.js'
 import {createLens} from './camera.js'
 import {createFiber} from './fiber.js'
+import {patrol} from './patrol.js'
+import {equipment} from './equipment.js'
 import {createRoutes} from './routes.js'
 import {ends} from './dances.js'
 import {canyon} from '../render/canyon.js'
@@ -65,9 +67,12 @@ export function play(ctx,asset,first){
   ctx.action=motor.action
   const lens=createLens(camera,motor,ctx)
   const fiber=createFiber(ctx)
+  const encounter=patrol(motor,ctx.flourish)
+  const kit=equipment(scene)
   // The city's race, or a course a player made in its place (course below).
   const own=createRoutes(ctx)
   let routes=own
+  const free=()=>routes===own && (own.free ?? own.roaming)
   const shade=canyon(ctx.towers??ctx.shapes,ctx.canyon)
   const standoff=onSigns(ctx)
   const state={paused:false,paint:true,night:false,summit:false}
@@ -92,6 +97,7 @@ export function play(ctx,asset,first){
     if(!first&&Math.abs(p.y)<3.1&&actor.feet.contact)
       ctx.footfall?.(actor.feet,Math.min(1.,.3+motor.runSpeed*.113),t)
     fiber.step(t,first?0:beat,motor,actor,camera)
+    if (motor.action.freestyle) kit.draw(actor,motor,encounter,camera,t,beat)
   }
 
   function reset({position,heading,view,start=0,scoreTime=start}={}){
@@ -106,6 +112,8 @@ export function play(ctx,asset,first){
     actor.root.position.copy(motor.position).add(standoff(motor.position,motor.action,0))
     lens.reset(view)
     fiber.reset()
+    encounter.reset()
+    kit.clear()
     animate(true)
   }
 
@@ -123,6 +131,13 @@ export function play(ctx,asset,first){
         // After each spin she faces the way she came: the next glide goes back.
         motor.yaw+=actor.flipDance()
       }
+    }
+    input.freestyle = free()
+    if (input.freestyle) {
+      encounter.step(beat,input,camera,actor.wrists[motor.action.hand===-1 ? 0 : 1])
+    } else if (motor.action.freestyle) {
+      encounter.reset()
+      kit.clear()
     }
     motor.step(t,beat,input,lens.yaw,lens.pitch)
     // A thrown corner swing asks the view to come round with it.
@@ -199,5 +214,5 @@ export function play(ctx,asset,first){
   // drawn as the game's own character. The same one when they do play.
   const castOf=(id,model,look)=>build(id,model||asset,look)
   return {lens,get actor(){return actor},get playing(){return playing},swap,cast:castOf,castLater:later,uncast,motor,step,render,reset,summit,state,listen,race:own,web:fiber.dye,
-    course,get routes(){return routes},get t(){return t},get challengeOn(){return own.active},get finished(){return own.finished}}
+    course,encounter,get roaming(){return free()},get routes(){return routes},get t(){return t},get challengeOn(){return own.active},get finished(){return own.finished}}
 }

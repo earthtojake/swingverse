@@ -228,6 +228,9 @@ function realtime(ctx,game,wardrobe){
   // Jelly Games' card (jelly/), in a build that has it, once loaded, and the
   // seconds of play on this visit, which it asks for.
   let jelly=null,played=0
+  // Restart repeats the selected start. Leaving a gate behind or closing
+  // a results card lets you roam now without losing the race retry.
+  let freeStart=race.roaming
   // One record per race attempt, beside the play counts and under their switch.
   const attempts=raceAttempts(stats,race,()=>({course:chosen.version,physics:chosen.physics,input:ui.device,
     assist:assist.on,tier:low?'low':'high',veteran:!!savedBest()}),looking)
@@ -244,7 +247,7 @@ function realtime(ctx,game,wardrobe){
     // The maker, or a test run from it. A course from a link is in the address.
     return {run,maker:!!courses?.current&&!linkedMap()}
   }
-  // G dances on whoever plays, and Left and Right switch the dance (dances.js).
+  // K dances on whoever plays, and Left and Right switch the dance (dances.js).
   // Its name shows a moment in the note at the foot of the screen.
   const dancing=dancer({actor:()=>game.actor,say:text=>ui.say(text,1800)})
   const actions={
@@ -328,22 +331,44 @@ function realtime(ctx,game,wardrobe){
     // T, a tap on the race's arrow or a click of the right stick turns the
     // view to the sphere the race leads to.
     face(){if(!state.paused)game.lens.face()},
-    // G: a dance, never in the menu or the course maker. The arrows switch
+    // K: a dance, never in the menu or the course maker. The arrows switch
     // it only while one plays (controls.js).
     dance(){if(!state.paused&&!courses?.holds)dancing.toggle()},
     get dancing(){return dancing.on},
     previousDance(){if(!state.paused)dancing.step(-1)},
     nextDance(){if(!state.paused)dancing.step(1)},
-    // R always goes back to the summit. During a run or on its results
-    // card that clears the race too, for a clean retry from the start.
-    // During a course a player made, its own start; in the maker, nothing.
+    crossCity(){
+      const {position,action,velocity}=game.motor
+      const edge=action.crossing
+      if(!edge||!game.roaming||!roams()||state.paused)return
+      trip={x:edge.x,z:edge.z,y:position.y,yaw:game.lens.yaw,pitch:game.lens.pitch,
+        speed:edge.velocity.clone(),soaring:action.soaring,t:0,calm:0,note:null}
+      trip.speed.y=velocity.y
+      ui.reset()
+    },
+    switchRace(){
+      if(state.paused||trip||courses?.current||courses?.holds||race.finished)return
+      if(game.roaming)this.mainCourse()
+      else {
+        heard()
+        if(race.state==='run')attempts?.restart()
+        freeStart=true
+        race.roam()
+        resume()
+        ui.say('Free roam',1600)
+      }
+    },
+    // R repeats the selected start, including a race after a missed gate.
+    // A course a player made has its own start. In the maker R does nothing.
     reset(){
       trip?.note?.()
       trip=null
       if(courses?.holds)return
       if(courses?.racing)courseAttempts?.restart()
       if(courses?.retry())return resume()
-      heard();attempts?.restart();stats?.reset();game.summit();resume()
+      heard();attempts?.restart();stats?.reset();game.summit()
+      if(freeStart)race.roam()
+      resume()
     },
     // Make a course, from the pause menu (game/courses).
     maker(){making().then(c=>{if(!c)return;resume();c.make()})},
@@ -357,7 +382,8 @@ function realtime(ctx,game,wardrobe){
     mainCourse(){
       const away=!!courses?.current
       courses?.home()
-      if(away||race.roaming||race.finished||race.state==='idle')this.reset()
+      freeStart=false
+      if(away||game.roaming||race.finished||race.state==='idle')this.reset()
       if(away)race.retitle()
     },
     pickCourse(entry){
@@ -478,14 +504,28 @@ function realtime(ctx,game,wardrobe){
     w.note?.()
     ctx.cut?.()
     // Asked again as the city stands now: still free to go, and a place to stand.
-    const spot=free({holds:!!courses?.holds})&&landing(w.x,w.z,city())
+    let spot
+    if(w.speed){
+      // Cross over water too. Wait for solid tiles and clear the destination
+      // roof before restoring velocity. Never start inside an unloaded block.
+      const ready=!ctx.island||arrived(ctx.island.tiles,w)
+      if(ready&&city().within(w.x,w.z,0)){
+        const floor=city().ground(w.x,w.z)
+        const y=Math.max(w.y,(floor?.y??-19.2)+12)
+        if(city().clear(w.x,y,w.z))spot=[w.x,y,w.z]
+      }
+    }else spot=free({holds:!!courses?.holds})&&landing(w.x,w.z,city())
     if(!spot){
-      ui.say('Nowhere to stand there',2200)
+      ui.say(w.speed?'Crossing unavailable':'Nowhere to stand there',2200)
       refresh=true
       return
     }
     heard()
-    game.reset({position:spot,heading:Math.PI+w.yaw,view:{yaw:w.yaw,pitch:.32,zoom:6.1},start:game.t})
+    game.reset({position:spot,heading:Math.PI+w.yaw,view:{yaw:w.yaw,pitch:w.pitch??.32,zoom:6.1},start:game.t})
+    if(w.speed){
+      game.motor.velocity.copy(w.speed)
+      game.motor.action.soaring=w.soaring
+    }
     race.roam()
     sync()
   }
@@ -606,7 +646,7 @@ function realtime(ctx,game,wardrobe){
   }
   function sync(){
     ui.sync({...state,sound:sound.on,music:sound.music,assist:assist.on,haptics:pulse.on,multiplayer:online.on,
-      boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
+      roaming:game.roaming,boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
     radio?.sync()
     if(__JELLY__)jelly?.sync(state.paused)
@@ -678,7 +718,7 @@ function realtime(ctx,game,wardrobe){
       // The view follows by itself, when the player has asked it to.
       game.lens.assist=assist.on
       const input=ui.read()
-      if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive)){
+      if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive||input.shoot||input.boost||input.patrol||input.strike)){
         moved=true
         report?.stage('input')
       }
@@ -719,7 +759,9 @@ function realtime(ctx,game,wardrobe){
     if(!n&&!refresh&&!resize)return
     if(resize)fit()
     refresh=false
-    ui.sync({sound:sound.on,music:sound.music,boundary:game.motor.action.boundary})
+    ui.sync({sound:sound.on,music:sound.music,roaming:game.roaming,
+      boundary:game.motor.action.boundary,crossing:!!game.motor.action.crossing})
+    if(game.roaming)ui.menu.combat(game.encounter)
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
     frame.render=perf.now()-drawing
@@ -967,7 +1009,10 @@ async function start(){
   game.actor.wear(wardrobe.worn)
   game.web(wardrobe.web)
   ctx.shapes.length=0
-  if(!proof)game.summit()
+  if(!proof){
+    game.summit()
+    game.race.roam()
+  }
   report?.phase('draws')
   await ctx.step('programs')
   ctx.prime()
