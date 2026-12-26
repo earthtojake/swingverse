@@ -343,7 +343,9 @@ export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each =
         if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
         o.geometry.boundingSphere.radius += margin
         if (free) letGo(o.geometry)
-        runs.attach(o,c,null,Array.from({length:c.length/SQUARE},(_,k) => ({sphere:Array.from(c.subarray(k*SQUARE+2,k*SQUARE+6)),members:[k]})))
+        const groups = Array.from({length:c.length/SQUARE},(_,k) =>
+          ({sphere:Array.from(c.subarray(k*SQUARE+2,k*SQUARE+6)),members:[k]}))
+        runs.attach(o,c,null,groups,margin)
         o.frustumCulled = false
         made += c.length/SQUARE
         continue
