@@ -463,7 +463,7 @@ function grow(mesh) {
     mesh.geometry.setAttribute(key,double(mesh.geometry.attributes[key]))
 }
 
-function colliders(cars,positions,sizes=dimensions,profiles=cabins) {
+function colliders(cars,positions,sizes=dimensions,profiles=cabins,elevation) {
   const moving=cars.length, current=new Float32Array(moving*4),speed=new Float32Array(moving)
   const ids=[], nearby=[]
   function body(id,y,w,h,d){
@@ -502,6 +502,7 @@ function colliders(cars,positions,sizes=dimensions,profiles=cabins) {
       const j=4*i,x=current[j],z=current[j+1]
       const box=hoods[i]??hoodOf(i),type=cars[i].type,[w,,d]=sizes[type]
       const dx=current[j+2], dz=current[j+3], onX=dz===0, turning=!onX&&dx!==0
+      if(elevation)box.y=asphalt+box.h/2+elevation(x,z)
       box.x=x;box.z=z;box.w=onX?d:w;box.d=onX?w:d
       box.yaw=turning?Math.atan2(dx,dz):0
       box.vx=speed[i]*dx;box.vz=speed[i]*dz
@@ -511,6 +512,7 @@ function colliders(cars,positions,sizes=dimensions,profiles=cabins) {
       const cab=tops[i]??topOf(i)
       const [,width,length,offset]=profiles[type]
       cab.x=x+dx*offset;cab.z=z+dz*offset
+      if(elevation)cab.y=asphalt+box.h+cab.h/2+elevation(cab.x,cab.z)
       cab.w=onX?length:width;cab.d=onX?width:length;cab.yaw=box.yaw
       // An off-centre passenger compartment sweeps a small extra arc at
       // the waterfront bends. Riders inherit that tangential velocity.
@@ -557,7 +559,7 @@ export function fleet(ctx,edges,lights) {
     sizes[type]=spec.size
     profiles[type]=spec.cabin
   }
-  const query=colliders(cars,positions,{...sizes,bus:dimensions.bus},profiles)
+  const query=colliders(cars,positions,{...sizes,bus:dimensions.bus},profiles,ctx.elevation)
   // The bridge supplies its own colliders and tangent along the deck. Keep
   // the IDs after both grids and before the parked cars for the light rig.
   const bridge=ctx.crossing && ctx.roadPoses && ctx.roadFleet
@@ -590,7 +592,15 @@ export function fleet(ctx,edges,lights) {
   const motion=new Float32Array(2*moving)
   const speed=new Float32Array(moving), passing=[]
   let road
-  const onBridge=id=>id>=start && id<moving ? road[id-start] : null
+  const gradient={y:0,rise:0}
+  const onBridge=id=>{
+    if(id>=start&&id<moving)return road[id-start]
+    if(!ctx.elevation)return null
+    const i=id*4,x=poses[i],z=poses[i+1],dx=poses[i+2],dz=poses[i+3]
+    gradient.y=asphalt+ctx.elevation(x,z)
+    gradient.rise=(ctx.elevation(x+dx,z+dz)-ctx.elevation(x-dx,z-dz))*.5
+    return gradient
+  }
   for(let i=moving;i<cars.length;i++){
     const {x,z,dx,dz}=cars[i]
     poses.set([x,z,dx,dz],4*i)

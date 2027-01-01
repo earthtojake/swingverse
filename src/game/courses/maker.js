@@ -75,7 +75,7 @@ const markup = `
 
 // The figure flies no lower than the street and no higher than this, and
 // no farther past the city's edges than this.
-const STREET = -19.2, HIGHEST = 720, OUTSIDE = 400
+const HIGHEST = 720, OUTSIDE = 400
 
 // The game pad's buttons, in the standard order.
 const A = 1, B = 2, X = 4, Y = 8, LB = 16, RB = 32, LT = 64, RT = 128, UP = 1<<12, DOWN = 1<<13
@@ -438,8 +438,9 @@ export function maker(host) {
       pos.addScaledVector(v,-dt)
       v.x = v.z = 0
     }
-    if (pos.y < STREET || pos.y > HIGHEST) {
-      pos.y = Math.max(STREET,Math.min(HIGHEST,pos.y))
+    const floor = here.flightFloor(pos.x,pos.z)
+    if (pos.y < floor || pos.y > HIGHEST) {
+      pos.y = Math.max(floor,Math.min(HIGHEST,pos.y))
       v.y = 0
     }
     // The figure faces the way the view looks and leans into its flight

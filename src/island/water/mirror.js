@@ -126,7 +126,7 @@ void main() {
 `
 
 // Returns the mirror texture, or null where nothing can render to one.
-export function mirror(ctx,{extra = []} = {}) {
+export function mirror(ctx,{extra = [],boxes,sites,towers} = {}) {
   const renderer = ctx.renderer
   if (!renderer?.setRenderTarget) return null
   const size = ctx.low ? 256 : 448
@@ -134,7 +134,7 @@ export function mirror(ctx,{extra = []} = {}) {
   target.texture.name = 'Island rivers · mirror'
   const scene = new Scene()
   const material = new ShaderMaterial({side:DoubleSide,vertexShader,fragmentShader,uniforms:{night:ctx.u.night}})
-  const mesh = new Mesh(silhouettes({extra}),material)
+  const mesh = new Mesh(silhouettes({extra,boxes,sites,towers}),material)
   mesh.frustumCulled = false
   mesh.name = 'Island rivers · mirrored silhouettes'
   scene.add(mesh)

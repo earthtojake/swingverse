@@ -11,15 +11,16 @@ import { invited } from './crowd/rooms.js'
 const key = 'swing-map'
 export const cities = [
   {name:'manhattan',label:'Manhattan'},
-  {name:'sunset',label:'Sunset City'}
+  {name:'sunset',label:'Sunset City'},
+  {name:'melbourne',label:'Melbourne CBD'}
 ]
 const names = cities.map(c=>c.name)
 const capture = () => typeof __CAPTURE__ !== 'undefined' && !!__CAPTURE__
 const here = () => typeof location === 'undefined' ? '' : location.search
 const fragment = () => typeof location === 'undefined' ? '' : location.hash
-// The city of a course in a link: its first letters, `#c=1m.` or `#c=1s.`.
-const course = /^#c=1([ms])\./
-export const linkedMap = (hash=fragment()) => ({m:'manhattan',s:'sunset'})[course.exec(hash)?.[1]] ?? null
+// The city of a course in a link: its first letters, `#c=1m.` or `#c=1s.`, Melbourne `1b.`.
+const course = /^#c=1([msb])\./
+export const linkedMap = (hash=fragment()) => ({m:'manhattan',s:'sunset',b:'melbourne'})[course.exec(hash)?.[1]] ?? null
 
 export function chosenMap(search=here(),hash=fragment()) {
   try {

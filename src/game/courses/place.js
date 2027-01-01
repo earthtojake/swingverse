@@ -42,6 +42,10 @@ export function world(ctx,motor) {
   const waterAt = ctx.crossing ? ctx.waterAt || ((x,z) => z < -135 && z > -662) : null
   const feet = body(motor.geo,waterAt)
   const within = edgesOf(ctx)
+  // Use the same graded floor (including excavations) as the motor.
+  // Keep the course format's existing lower bound over water and tunnels.
+  const ground = (x,z) => STREET + (motor.geo.elevation?.(x,z) ?? 0)
+  const flightFloor = (x,z) => waterAt?.(x,z) ? STREET : Math.max(STREET,ground(x,z))
 
   // What a point stands over: the floor's height, or the water's, or null
   // below the street. A floor that moves (a car, a tram) says so.
@@ -50,7 +54,8 @@ export function world(ctx,motor) {
     if (floor?.s?.dynamic) return {y:floor.y,water:false,moving:true}
     if (floor) return {y:floor.y,water:false}
     if (waterAt?.(x,z)) return {y:WATER,water:true}
-    return y >= STREET ? {y:STREET,water:false} : null
+    const street = ground(x,z)
+    return y >= street ? {y:street,water:false} : null
   }
 
   // Why an orb cannot hang there, or null: past the city's edges, too high,
@@ -59,7 +64,7 @@ export function world(ctx,motor) {
   function orb(p) {
     if (!within(p.x,p.z,INSET)) return 'edge'
     if (p.y > CEILING) return 'high'
-    if (p.y < STREET+LIFT) return 'low'
+    if (p.y < flightFloor(p.x,p.z)+LIFT) return 'low'
     const floor = under(p.x,p.y,p.z)
     if (!floor || p.y-floor.y < LIFT) return 'low'
     // A hand's width up, as its point is kept only to the decimetre.
@@ -67,7 +72,7 @@ export function world(ctx,motor) {
     return null
   }
 
-  return {within,under,orb,clear:feet.clear}
+  return {within,under,orb,flightFloor,clear:feet.clear}
 }
 
 // Why a course from a link cannot be raced in this city, or null: a check

@@ -6,7 +6,7 @@
 // anything else loads (map.js), and the tests can read it all.
 //
 // The fragment reads `#c=1m.<data>`: the format (1), the city (m for
-// Manhattan, s for Sunset City), a dot, then the data in base64url:
+// Manhattan, s for Sunset City, b for Melbourne CBD), a dot, then the data in base64url:
 //   the start, in decimetres: x, y and z of the feet of a body whose middle
 //   is the start orb's, a metre under it (FEET);
 //   the number of orbs, 1 to MOST;
@@ -35,7 +35,7 @@ export const REACH = 20000, LOW = -30, HIGH = 600
 // the start the link holds.
 export const FEET = 1
 
-export const cities = {m:'manhattan', s:'sunset'}
+export const cities = {m:'manhattan', s:'sunset', b:'melbourne'}
 const letters = Object.fromEntries(Object.entries(cities).map(([k,v])=>[v,k]))
 const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 const VALUE = new Map([...DIGITS].map((c,i)=>[c,i]))

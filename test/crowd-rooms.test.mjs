@@ -141,15 +141,22 @@ const count=(env,now,cache)=>{
   return rooms(new Request(url),env,url,now,cache)
 }
 
+test('Melbourne joins its own rooms and accepts numbered invitations',async()=>{
+  const env=house({melbourne:[20,5]})
+  assert.equal(await (await join(env,'city=melbourne')).text(),'joined melbourne-0')
+  assert.equal(await (await join(env,'city=melbourne&room=1')).text(),'joined melbourne-1')
+  assert.deepEqual(env.calls,['melbourne-0','melbourne-1?asked'])
+})
+
 test('the count answers every room in use, and is not kept by browsers',async()=>{
   forget()
   const env=house({manhattan:[60,35,12],sunset:[4]})
   const response=await count(env,1000,store())
   assert.equal(response.status,200)
   assert.equal(response.headers.get('Cache-Control'),'no-store')
-  assert.deepEqual(await response.json(),{cap:200,at:1000,cities:{manhattan:[60,35,12],sunset:[4]}})
+  assert.deepEqual(await response.json(),{cap:200,at:1000,cities:{manhattan:[60,35,12],sunset:[4],melbourne:[]}})
   assert.deepEqual(env.calls.sort(),['manhattan-0 count','manhattan-1 count','manhattan-2 count','manhattan-3 count',
-    'sunset-0 count','sunset-1 count'])
+    'melbourne-0 count','sunset-0 count','sunset-1 count'])
 })
 
 test('the count is kept for FRESH ms, and many asking at once cost one count',async()=>{
@@ -158,19 +165,19 @@ test('the count is kept for FRESH ms, and many asking at once cost one count',as
   const cache=store()
   const answers=await Promise.all(Array.from({length:20},()=>count(env,1000,cache)))
   assert.ok(answers.every(r=>r.status===200))
-  assert.equal(env.calls.length,3)   // manhattan-0, manhattan-1, sunset-0
+  assert.equal(env.calls.length,4)   // manhattan-0, manhattan-1, sunset-0, melbourne-0
   await count(env,1000+FRESH-1,cache)
-  assert.equal(env.calls.length,3)
+  assert.equal(env.calls.length,4)
   // Another instance in the same location finds it in the cache.
   forget()
   assert.equal((await (await count(env,1000+FRESH-1,cache)).json()).at,1000)
-  assert.equal(env.calls.length,3)
+  assert.equal(env.calls.length,4)
   const [[,stored]]=cache.kept
   assert.equal(stored.headers.get('Cache-Control'),'public, max-age='+FRESH/1000)
   // Past FRESH it is counted again.
   forget()
   assert.equal((await (await count(env,1000+FRESH,cache)).json()).at,1000+FRESH)
-  assert.equal(env.calls.length,6)
+  assert.equal(env.calls.length,8)
 })
 
 test('with the crowd off the count says so and wakes no room',async()=>{
@@ -202,14 +209,14 @@ test('a room that cannot answer counts as empty, the others are still shown, and
   const cache=store()
   const first=await count(env,1000,cache)
   assert.equal(first.status,200)
-  assert.deepEqual(await first.json(),{cap:200,at:1000,cities:{manhattan:[60],sunset:[4]}})
+  assert.deepEqual(await first.json(),{cap:200,at:1000,cities:{manhattan:[60],sunset:[4],melbourne:[]}})
   // Not kept, here or in the location's cache: a later ask counts again.
   assert.equal(cache.kept.size,0)
   const before=calls.length
   failing.clear()
   const second=await count(env,1001,cache)
   assert.ok(calls.length>before)
-  assert.deepEqual(await second.json(),{cap:200,at:1001,cities:{manhattan:[60,35],sunset:[4]}})
+  assert.deepEqual(await second.json(),{cap:200,at:1001,cities:{manhattan:[60,35],sunset:[4],melbourne:[]}})
   assert.equal(cache.kept.size,1)
 })
 
@@ -218,7 +225,7 @@ test('when every room fails the count still answers, with no one in',async()=>{
   const env={CROWD_ROOM:{idFromName:n=>n,get:()=>({async fetch(){throw new Error('gone')}})}}
   const response=await count(env,1000,store())
   assert.equal(response.status,200)
-  assert.deepEqual(await response.json(),{cap:200,at:1000,cities:{manhattan:[],sunset:[]}})
+  assert.deepEqual(await response.json(),{cap:200,at:1000,cities:{manhattan:[],sunset:[],melbourne:[]}})
 })
 
 test('a room asked how many are in it makes nothing and starts nothing',async()=>{
@@ -281,5 +288,5 @@ test('an invite asks for its room once, and goes on as anyone if it is full or h
 test('the count gives the most a room holds as the rooms say it',async()=>{
   forget()
   const env={CROWD_ROOM:{idFromName:n=>n,get:name=>({async fetch(){return Response.json({n:name==='manhattan-0'?5:0,cap:60})}})}}
-  assert.deepEqual(await (await count(env,1000,store())).json(),{cap:60,at:1000,cities:{manhattan:[5],sunset:[]}})
+  assert.deepEqual(await (await count(env,1000,store())).json(),{cap:60,at:1000,cities:{manhattan:[5],sunset:[],melbourne:[]}})
 })

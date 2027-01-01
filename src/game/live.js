@@ -227,6 +227,7 @@ body:has(>#open-full) .ink-live .chip {height:32px;padding:0 11px 0 10px}
 @media (max-width:599px) {
   body:not(:has(>#open-full)) .ink-controls .corner {left:calc(var(--left) + var(--gx) + var(--map) + 8px)}
   .ink-controls .corner>.ink-city.on {flex:0 1 auto;min-width:0}
+  .ink-controls.touch .ink-city .toggle .name[data-cbd] {max-width:110px}
 }
 .ink-city .toggle:focus-visible .chip {outline:2px solid #ef6161;outline-offset:3px}
 @media (hover:hover) {.ink-city .toggle:hover .chip {background:rgba(22,19,40,.92)}}
@@ -339,6 +340,7 @@ export function courseButton({open, current = mapName} = {}) {
     if (text === titled) return
     titled = text
     label.textContent = text
+    label.toggleAttribute('data-cbd',!title && here.name === 'melbourne')
     toggle.setAttribute('aria-label','Course: '+text+'. Open the map and the courses')
   }
   toggle.addEventListener('click',e=>{
